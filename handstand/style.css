@@ -22,6 +22,7 @@ button:disabled{opacity:.25}a{color:var(--blue)}
 .note{background:var(--pale);padding:12px 14px;border-radius:8px;margin-bottom:12px}.howto,.tip,.last{color:var(--mut);font-size:15px}
 .ex{padding:20px 0 12px;border-bottom:1px solid var(--line)}.ex header{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
 .test{background:var(--red);color:#fff;font-size:13px;padding:2px 8px;border-radius:4px;flex:none}
+.opt{background:var(--pale);color:var(--ink);font-size:13px;font-weight:600;padding:2px 8px;border-radius:4px;flex:none}
 .goal{display:flex;gap:14px;margin-top:4px}.goal b{color:var(--blue)}.goal span{color:var(--mut)}.last,.tip{margin-top:4px}.up{background:var(--sun);padding:8px 12px;border-radius:8px;margin-top:8px;font-weight:600;font-size:15px}
 .sets{margin-top:12px;display:grid;gap:8px}.set{display:flex;align-items:center;gap:8px}.n{width:14px;font-weight:700;color:var(--mut);flex:none}
 .num{flex:1;display:flex;background:var(--pale);border-radius:8px;height:48px;align-items:center}.num button{width:32px;height:48px;font-size:20px;flex:none;color:var(--blue);font-weight:700}

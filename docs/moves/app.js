@@ -17,8 +17,8 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(
 const START = new Date(2026, 11, 28);
 const DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const DAYNAMES = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
-const TITLES = ['Push strength and legs','Walk and jog','Pull-ups and core','Walk, jumps and legs','Pull-ups, push-ups and core','Easy cardio and flexibility','Rest day'];
-const MINS = [35,30,35,30,40,35,0]; // Tuesday and Thursday include the 12-minute walk
+const TITLES = ['Push strength and legs','Walk and jog','Pull-ups and core','Jumps and legs','Pull-ups, push-ups and core','Easy cardio and flexibility','Rest day'];
+const MINS = [35,30,35,30,40,35,0]; // the 12-minute walk is extra, not counted here
 const TESTWEEKS = [1,4,8,12];
 const isCheck = w => w===4||w===8||w===12;
 
@@ -36,10 +36,11 @@ function sessionPlan(w, d, step) {
   const n = s => w<=2||chk ? Math.max(1, s-1) : s; // one set less in weeks 1, 2 and check-in weeks
   const E = (id,name,g,sets,lo,hi,unit,rest,tip,test) => ({id,name,g,sets,lo,hi,unit,kg:null,rest,tip,test:!!test});
   const warm = E('warm','Warm-up, 5 minutes','warm',1,0,0,'tick',0,'Wrists, cat-cows, arm circles, easy squats.');
-  const walk = Object.assign(E('walk','12-minute walk','walk',1,0,0,'tick',0,'Brisk but chatty. This is your warm-up too.'),{work:720});
+  const walk = Object.assign(E('walk','12-minute walk','walk',1,0,0,'tick',0,'Easy walk before you start. Short on time? Skip this one first.'),{work:720,optional:true});
   const stretch = Object.assign(E('stretch','Stretch, 5 minutes','stretch',1,0,0,'tick',0,'Front thigh, back of the leg, butterfly, child\'s pose.'),{work:300});
   const push = (id,sets,t) => E(id,L.n,L.g,sets,t?1:step===4?3:6,t?0:step===4?8:10,'reps',75,t?'Test: clean reps until your body stops being straight.':'Stop with 2 good reps left. At 10 on every set, twice in a row, go one step lower.',t);
-  if (d===0) return [warm,
+  const warmj = (id,tip) => E(id,'Warm-up, 5 minutes','warmj',1,0,0,'tick',0,tip);
+  if (d===0) return [walk, warm,
     E('bear','Bear hold','bear',n(3),10,20,'sec',40,'Knees just off the floor, back flat.'),
     push('push',n(3)),
     E('taps','Shoulder taps','taps',n(2),10,16,'reps',45,'Count every tap. Hips stay still.'),
@@ -48,11 +49,11 @@ function sessionPlan(w, d, step) {
     stretch];
   if (d===1) {
     const cool = E('cool','Easy cool-down, 3 minutes','walk',1,0,0,'tick',0);
-    if (test) return [walk, Object.assign(E('run12','12 minutes, walk and jog','run12',1,0,0,'km',0,'Go as far as feels good, at a steady pace. Walking breaks are fine. Same route each time.',true),{work:720}), cool];
+    if (test) return [walk, warmj('warmc','Brisk walking, leg swings, easy skipping.'), Object.assign(E('run12','12 minutes, walk and jog','run12',1,0,0,'km',0,'Go as far as feels good, at a steady pace. Walking breaks are fine. Same route each time.',true),{work:720}), cool, stretch];
     const [r,on,ease] = w<=3?[6,30,60]:w<=7?[7,60,60]:[5,120,60]; // jog blocks grow, walking breaks stay
-    return [walk, Object.assign(E('int',r+' x '+(on<60?on+' sec':on/60+' min')+' jog, 1 min walk between','jog',r,0,0,'tick',ease,'Slow enough to say a short sentence. If you cannot, slow down. Skipping rope or a bike is fine too.'),{work:on,ease}), cool];
+    return [walk, warmj('warmc','Brisk walking, leg swings, easy skipping.'), Object.assign(E('int',r+' x '+(on<60?on+' sec':on/60+' min')+' jog, 1 min walk between','jog',r,0,0,'tick',ease,'Slow enough to say a short sentence. If you cannot, slow down. Skipping rope or a bike is fine too.'),{work:on,ease}), cool, stretch];
   }
-  if (d===2) return [warm,
+  if (d===2) return [walk, warm,
     E('inch','Inchworm','inch',2,4,6,'reps',30),
     ...(test ? [E('pullmax','Max pull-ups','pull',1,1,0,'reps',150,'One set of clean reps. Stop when you have to kick.',true),
                 E('hang','Bar hang','hang2',1,10,0,'sec',90,'How long can you hang? Step down, do not drop.',true)] : []),
@@ -61,14 +62,14 @@ function sessionPlan(w, d, step) {
     E('scap','Shoulder blade pull','scap',n(2),5,8,'reps',45,'Arms stay straight.'),
     E('bug','Dead bug','bug',n(3),6,8,'reps',30,'Reps each side.'),
     stretch];
-  if (d===3) return [walk,
+  if (d===3) return [walk, warmj('warmj','Brisk movement, leg swings, easy squats.'),
     E('pogo','Pogo hops, small and springy','pogo',n(2),10,10,'reps',45),
     ...(test ? [E('jump','Jump height test','jumptest',3,0,0,'cm',60,'Highest wall touch minus standing reach. Three tries.',true)] : []),
     E('jumps','Squat jump, land softly and hold','sqjump',n(3),3,5,'reps',60,'Quiet landings win.'),
     E('step','Step-up','stepup',n(3),8,8,'reps',45,'Reps each leg. No weights.'),
     E('bal','One-leg balance','bal',2,20,30,'sec',0,'Seconds each leg. Close your eyes when it gets easy.'),
     E('calf','Calf raise on two feet','calf',n(2),12,15,'reps',30,'Slow on the way down.')];
-  if (d===4) return [warm,
+  if (d===4) return [walk, warm,
     E('bear','Bear hold','bear',n(2),10,20,'sec',40),
     push('pushF',test?1:3,test),
     ...(test?[Object.assign(push('pushF2',1),{tip:'One easy set after the test.'})]:[]),
@@ -78,7 +79,7 @@ function sessionPlan(w, d, step) {
     E('side','Side plank','side',n(2),10,20,'sec',30,'Seconds each side. Knees down is fine.'),
     stretch];
   if (d===5) return [Object.assign(E('animal','Animal walks, 5 minutes','animal',1,0,0,'tick',0,'Bear walk, crab walk, frog hops. Make up your own.'),{work:300}),
-    Object.assign(E('easy','Easy cardio together, 20 minutes','walk',1,0,0,'tick',0,'Walk, bike, scooter or swim. You should be able to chat.'),{work:1200}),
+    Object.assign(E('easy','Easy cardio together, 20 minutes','walk',1,0,0,'tick',0,'Walk, bike, scooter or swim. This is today\'s walk too. You should be able to chat.'),{work:1200}),
     E('hipflex','Lunge stretch','hipflex',2,30,30,'sec',10,'Seconds each side.'),
     E('hams','One-leg forward fold','hams',2,30,30,'sec',10,'Seconds each side.'),
     E('strad','Straddle stretch','strad',2,30,30,'sec',10),
@@ -98,6 +99,7 @@ const SWAPS = {}, STAGES = {};
 // s: how to do it, m: common mistakes, f: how to film it, p: drawings
 const G = {
 warm:{s:['10 wrist circles each way, then rock gently on hands and knees.','10 slow cat-cows.','10 arm circles each way.','10 easy squats.','20 seconds of marching or skipping on the spot.'],m:['Rushing the wrists.'],q:'beginner warm up mobility'},
+warmj:{s:['2 minutes brisk walk, skipping or cycling.','10 leg swings forward and back, then 10 side to side, each leg.','10 easy squats, then 5 small jumps.'],m:['Jumping cold. Your Achilles needs this.'],q:'plyometrics warm up leg swings'},
 walk:{p:[['Walk',{h:[62,52],h2:[41,54],sh:[52,28],hd:[53,17],hip:[51,56],ft:[66,97],ft2:[34,97],toe:[74,99]}]],s:['Walk fast enough to feel warm, slow enough to chat.','Swing your arms and stand tall.'],m:['Looking at your phone the whole way.']},
 stretch:{s:['Front of the thigh: 30 seconds each leg, hold a wall.','One-leg forward fold: 30 seconds each leg.','Butterfly: 45 seconds.','Child\'s pose with long arms: 45 seconds.'],m:['Bouncing.','Pushing into pain. It should feel like a pull, never sharp.'],q:'beginner full body stretch 5 minutes'},
 bear:{p:[['Hold',{h:[34,100],sh:[34,72],hd:[24,69],hip:[62,73],ft:[86,97],toe:[88,102],kb:1}]],s:['Hands under shoulders, knees under hips.','Lift your knees a few centimetres off the floor.','Back flat like a table, and breathe.'],m:['Hips going up high.','Holding your breath.'],f:'From the side. Your back should be flat.',q:'bear hold exercise'},
@@ -257,7 +259,7 @@ const stepNow=()=>+settings().step||1, stageNow=()=>settings().stage||'A';
 const planAt=(w,d)=>{const s=sess(key(dateOf(w,d))),step=+s.step||stepNow(),g=settings().goals?.[w+'-'+d]||{};
   return sessionPlan(w,d,step,s.stage||stageNow(),settings().swaps||{}).map(x=>{const o=g[x.id];if(!o||(o.step&&o.step!==step))return x;const y={...x,fix:true};for(const k of['lo','hi','kg'])if(Number.isFinite(o[k]))y[k]=o[k];return y})};
 const unitName={reps:'reps',sec:'sec',km:'km',cm:'cm',tick:''};
-const target=x=>x.unit==='tick'?(x.sets>1?x.sets+' blocks':''):x.unit==='km'?'12 minutes':x.unit==='cm'?(x.sets>1?x.sets+' tries':''):`${x.sets} x ${x.test&&!x.hi?'max':x.hi&&x.hi!==x.lo?x.lo+' to '+x.hi:x.lo} ${unitName[x.unit]}`;
+const target=x=>x.optional?'+'+x.work/60+' min':x.unit==='tick'?(x.sets>1?x.sets+' blocks':''):x.unit==='km'?'12 minutes':x.unit==='cm'?(x.sets>1?x.sets+' tries':''):`${x.sets} x ${x.test&&!x.hi?'max':x.hi&&x.hi!==x.lo?x.lo+' to '+x.hi:x.lo} ${unitName[x.unit]}`;
 const past=k=>Object.keys(all).filter(p=>p.startsWith('sessions/')&&p.slice(9)<k).map(p=>p.slice(9)).sort().reverse();
 const doneSets=e=>(e?.sets||[]).filter(s=>s&&s.done);
 function lastTime(x,k){for(const p of past(k)){const e=sess(p).entries?.[x.id];if(e&&e.name===x.name&&doneSets(e).length)return{k:p,e}}return null}
@@ -269,7 +271,7 @@ function rows(x,k){
     if(kg==null&&x.kg!=null){for(let j=i-1;j>=0&&kg==null;j--)kg=e?.sets?.[j]?.kg??null;kg=kg??lk??x.kg}
     return{v:s.v??null,kg:x.kg!=null?kg:null,done:!!s.done,hint:(x.fix?null:doneSets(last?.e)[i]?.v)??(x.lo||null)}});
 }
-const pct=(w,d)=>{const k=key(dateOf(w,d));let a=0,b=0;for(const x of planAt(w,d)){a+=x.sets;b+=Math.min(x.sets,doneSets(sess(k).entries?.[x.id]).length)}return a?b/a:0};
+const pct=(w,d)=>{const k=key(dateOf(w,d));let a=0,b=0;for(const x of planAt(w,d)){if(x.optional)continue;a+=x.sets;b+=Math.min(x.sets,doneSets(sess(k).entries?.[x.id]).length)}return a?b/a:0};
 const isDone=(w,d)=>!!sess(key(dateOf(w,d))).finished||pct(w,d)>=1;
 const fmt=(e,x)=>{const s=doneSets(e);if(!s.length)return'';if(s[0].v==null)return'done';const u=x?.unit||e.unit,kg=[...new Set(s.map(q=>q.kg).filter(q=>q!=null))];return kg.length>1?s.map(q=>q.kg+' kg x '+q.v).join(', '):(kg.length?kg[0]+' kg x ':'')+s.map(q=>q.v).join(', ')+(u&&u!=='reps'?' '+u:'')};
 
@@ -288,7 +290,7 @@ function card(x,k){
   const set=(r,i)=>tick?`<button class="blk" data-a="tick" data-i="${i}" aria-pressed="${r.done}">${x.sets>1?i+1:r.done?'Done':'Mark done'}</button>`:
    `<div class="set${r.done?' on':''}"><span class="n">${i+1}</span>${x.kg!=null?num('kg',i,r.kg,'',1,'kg'):''}${num('v',i,r.v,r.hint,x.unit==='km'?.1:x.unit==='sec'?5:1,unitName[x.unit])}<button class="chk" data-a="tick" data-i="${i}" aria-pressed="${r.done}" aria-label="Set ${i+1} done"><svg viewBox="0 0 24 24"><path d="M5 13l5 5L19 7"/></svg></button></div>`;
   const num=(f,i,v,h,st,u)=>`<span class="num"><button data-a="dec" data-f="${f}" data-i="${i}" data-st="${st}" aria-label="Less ${u}">−</button><label><input id="${x.id}-${f}-${i}" data-f="${f}" data-i="${i}" inputmode="decimal" autocomplete="off" value="${esc(v??'')}" placeholder="${esc(h??'')}" aria-label="${u}, set ${i+1}"><i>${u}</i></label><button data-a="inc" data-f="${f}" data-i="${i}" data-st="${st}" aria-label="More ${u}">+</button></span>`;
-  return `<article class="ex${all_?' done':''}" data-id="${x.id}"><header><h3>${esc(x.name)}</h3>${x.test?'<b class="test">Test</b>':''}</header>
+  return `<article class="ex${all_?' done':''}" data-id="${x.id}"><header><h3>${esc(x.name)}</h3>${x.test?'<b class="test">Test</b>':x.optional?'<b class="opt">Optional</b>':''}</header>
   <p class="goal"><b>${target(x)}</b>${x.rest?`<span>Rest ${x.rest>=60?(x.rest/60)+' min':x.rest+' sec'}</span>`:''}</p>
   ${x.tip?`<p class="tip">${esc(x.tip)}</p>`:''}${last?`<p class="last">Last time, ${nice(new Date(last.k+'T12:00'))}: ${esc(fmt(last.e,x))}</p>`:''}${up}
   <div class="${tick?'blks':'sets'}">${R.map(set).join('')}</div>
@@ -300,7 +302,7 @@ const EASE=['Easy','About right','Too hard'];
 function dayView(){
   const {w,d}=ui,k=key(dateOf(w,d)),s=sess(k),P=planAt(w,d),t=todayPos();
   const note=w<=2?WORDS.light:isCheck(w)?WORDS.check:'';
-  return `<section class="hero"><div class="wrap"><p class="when">Week ${w} of 12, ${DAYNAMES[d]} ${nice(dateOf(w,d))}</p><h1>${dayTitle(w,d)}</h1><p class="min">${MINS[d]?dayMins(w,d)+' minutes':WORDS.rest[0]}</p><div class="man">${figure(...HERO.fig)}</div>
+  return `<section class="hero"><div class="wrap"><p class="when">Week ${w} of 12, ${DAYNAMES[d]} ${nice(dateOf(w,d))}</p><h1>${dayTitle(w,d)}</h1><p class="min">${MINS[d]?dayMins(w,d)+' minutes'+(P.some(x=>x.optional)?', plus a 12-minute walk':''):WORDS.rest[0]}</p><div class="man">${figure(...HERO.fig)}</div>
   ${P.length?`<div class="bar" id="bar"><i style="width:${pct(w,d)*100}%"></i></div>`:''}</div></section>
   <div class="strip"><div class="wrap"><button data-a="wk" data-n="-1" ${w===1?'disabled':''} aria-label="Previous week">‹</button><div class="days">${DAYS.map((n,i)=>`<button data-a="go" data-w="${w}" data-d="${i}" class="${i===d?'cur':''}${isDone(w,i)&&i<6?' ok':''}${t.w===w&&t.d===i?' today':''}" ${i===d?'aria-current="date"':''}><span>${n}</span><b>${dateOf(w,i).getDate()}</b></button>`).join('')}</div><button data-a="wk" data-n="1" ${w===12?'disabled':''} aria-label="Next week">›</button></div></div>
   <div class="wrap main">${note?`<p class="note">${note}</p>`:''}${isCheck(w)&&d===6?'<p class="up">Check-in week done. ${WORDS.send}</p>':''}

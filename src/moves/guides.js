@@ -1,6 +1,7 @@
 // s: how to do it, m: common mistakes, f: how to film it, p: drawings
 const G = {
 warm:{s:['10 wrist circles each way, then rock gently on hands and knees.','10 slow cat-cows.','10 arm circles each way.','10 easy squats.','20 seconds of marching or skipping on the spot.'],m:['Rushing the wrists.'],q:'beginner warm up mobility'},
+warmj:{s:['2 minutes brisk walk, skipping or cycling.','10 leg swings forward and back, then 10 side to side, each leg.','10 easy squats, then 5 small jumps.'],m:['Jumping cold. Your Achilles needs this.'],q:'plyometrics warm up leg swings'},
 walk:{p:[['Walk',{h:[62,52],h2:[41,54],sh:[52,28],hd:[53,17],hip:[51,56],ft:[66,97],ft2:[34,97],toe:[74,99]}]],s:['Walk fast enough to feel warm, slow enough to chat.','Swing your arms and stand tall.'],m:['Looking at your phone the whole way.']},
 stretch:{s:['Front of the thigh: 30 seconds each leg, hold a wall.','One-leg forward fold: 30 seconds each leg.','Butterfly: 45 seconds.','Child\'s pose with long arms: 45 seconds.'],m:['Bouncing.','Pushing into pain. It should feel like a pull, never sharp.'],q:'beginner full body stretch 5 minutes'},
 bear:{p:[['Hold',{h:[34,100],sh:[34,72],hd:[24,69],hip:[62,73],ft:[86,97],toe:[88,102],kb:1}]],s:['Hands under shoulders, knees under hips.','Lift your knees a few centimetres off the floor.','Back flat like a table, and breathe.'],m:['Hips going up high.','Holding your breath.'],f:'From the side. Your back should be flat.',q:'bear hold exercise'},

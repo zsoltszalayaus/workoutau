@@ -28,7 +28,7 @@ const SWAPS = {
   split:{name:'Bulgarian split squat',alt:[['Step-up','stepup'],['Assisted pistol squat','pistol']]}
 };
 // unit: reps, sec, km, cm, tick. rest in seconds, 0 means go straight on.
-function sessionPlan(w, d, step, stage, swaps) {
+function mainPlan(w, d, step, stage, swaps) {
   const L = LADDER[step]||LADDER[1], S = STAGES[stage]||STAGES.A, light = w<=2, chk = isCheck(w), first = w===1;
   const n = s => light ? Math.max(1, s-1) : s;
   const E = (id,name,g,sets,lo,hi,unit,kg,rest,tip,test) => {
@@ -92,4 +92,13 @@ function sessionPlan(w, d, step, stage, swaps) {
       ...(first||chk ? [E('reach','Overhead reach test','reach',1,0,0,'cm',null,0,'Back flat on a wall. Gap from thumbs to wall, 0 when they touch.',true),
         E('photo','Shoulder photo','photo',1,0,0,'tick',null,0,'Same light, same pose. Keep it on your phone.',true)] : [])];
   return [];
+}
+
+// Optional easy walk on top of the session time. optional: skipping it never makes a session incomplete.
+function sessionPlan(w, d, step, stage, swaps) {
+  const main = mainPlan(w, d, step, stage, swaps);
+  if (d > 4) return main; // Monday to Friday, Saturday has its own easy cardio
+  const test = main.some(x => x.id === 'run12');
+  return [{id:'walk', name:'Easy walk, 12 minutes', g:'walk', sets:1, lo:0, hi:0, unit:'tick', kg:null, rest:0, work:720, optional:true,
+    tip: test ? 'Just an easy walk. This is not the 12-minute distance test, that comes after the warm-up.' : 'Chatty pace, then the normal warm-up. Short on time? Skip this first.'}, ...main];
 }

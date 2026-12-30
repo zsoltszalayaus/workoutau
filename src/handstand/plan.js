@@ -27,6 +27,8 @@ const SWAPS = {
   dip:{name:'Dip',alt:[['Ring push-up','ringpu'],['Diamond push-up','diamond'],['Decline push-up','decline']]},
   split:{name:'Bulgarian split squat',alt:[['Step-up','stepup'],['Assisted pistol squat','pistol']]}
 };
+// Tips for swapped exercises where the original tip does not fit.
+const SWAPTIPS = {'Inverted row':'Then straight into lateral raises.','Chin-up':'','Slow 5-second lowering':'Jump or step up, then take 5 seconds to lower.'};
 // unit: reps, sec, km, cm, tick. rest in seconds, 0 means go straight on.
 function mainPlan(w, d, step, stage, swaps) {
   const L = LADDER[step]||LADDER[1], S = STAGES[stage]||STAGES.A, light = w<=2, chk = isCheck(w), first = w===1;
@@ -34,7 +36,7 @@ function mainPlan(w, d, step, stage, swaps) {
   const E = (id,name,g,sets,lo,hi,unit,kg,rest,tip,test) => {
     const sw = SWAPS[id], pick = sw && (swaps||{})[id];
     const alt = pick && !test && sw.alt.find(a=>a[0]===pick);
-    return {id, name: alt?alt[0]:name, g: alt?alt[1]:g, sets, lo, hi, unit, kg: alt && ['Chin-up','Slow 5-second lowering','Inverted row','Archer row'].includes(pick) ? null : kg, rest, tip, test};
+    return {id, name: alt?alt[0]:name, g: alt?alt[1]:g, sets, lo, hi, unit, kg: alt && ['Chin-up','Slow 5-second lowering','Inverted row','Archer row'].includes(pick) ? null : kg, rest, tip: alt && pick in SWAPTIPS ? SWAPTIPS[pick] : tip, test};
   };
   const warm = E('warm','Warm-up, 5 minutes','warm',1,0,0,'tick',null,0,'Wrists, cat-cows, scapular push-ups, arm circles, downward dog.');
   const lat = (id,sets,lo,kg) => E(id,'Lateral raise','lat',sets,lo,20,'reps',kg,0,'Go straight into the next exercise.');

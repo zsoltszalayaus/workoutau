@@ -42,6 +42,8 @@ const SWAPS = {
   dip:{name:'Dip',alt:[['Ring push-up','ringpu'],['Diamond push-up','diamond'],['Decline push-up','decline']]},
   split:{name:'Bulgarian split squat',alt:[['Step-up','stepup'],['Assisted pistol squat','pistol']]}
 };
+// Tips for swapped exercises where the original tip does not fit.
+const SWAPTIPS = {'Inverted row':'Then straight into lateral raises.','Chin-up':'','Slow 5-second lowering':'Jump or step up, then take 5 seconds to lower.'};
 // unit: reps, sec, km, cm, tick. rest in seconds, 0 means go straight on.
 function mainPlan(w, d, step, stage, swaps) {
   const L = LADDER[step]||LADDER[1], S = STAGES[stage]||STAGES.A, light = w<=2, chk = isCheck(w), first = w===1;
@@ -49,7 +51,7 @@ function mainPlan(w, d, step, stage, swaps) {
   const E = (id,name,g,sets,lo,hi,unit,kg,rest,tip,test) => {
     const sw = SWAPS[id], pick = sw && (swaps||{})[id];
     const alt = pick && !test && sw.alt.find(a=>a[0]===pick);
-    return {id, name: alt?alt[0]:name, g: alt?alt[1]:g, sets, lo, hi, unit, kg: alt && ['Chin-up','Slow 5-second lowering','Inverted row','Archer row'].includes(pick) ? null : kg, rest, tip, test};
+    return {id, name: alt?alt[0]:name, g: alt?alt[1]:g, sets, lo, hi, unit, kg: alt && ['Chin-up','Slow 5-second lowering','Inverted row','Archer row'].includes(pick) ? null : kg, rest, tip: alt && pick in SWAPTIPS ? SWAPTIPS[pick] : tip, test};
   };
   const warm = E('warm','Warm-up, 5 minutes','warm',1,0,0,'tick',null,0,'Wrists, cat-cows, scapular push-ups, arm circles, downward dog.');
   const lat = (id,sets,lo,kg) => E(id,'Lateral raise','lat',sets,lo,20,'reps',kg,0,'Go straight into the next exercise.');
@@ -406,7 +408,7 @@ function planView(){
 // ---------- render and events ----------
 function render(){
   $('#app').innerHTML=ui.view==='day'?dayView():ui.view==='progress'?progressView():planView();
-  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===ui.view?'page':'false'));
+  document.querySelectorAll('nav [data-a=view]').forEach(b=>b.setAttribute('aria-current',b.dataset.v===ui.view?'page':'false'));
   if(ui.view==='progress')chart();
 }
 // ---------- moving the log: copy, share, back up, restore ----------
@@ -493,15 +495,28 @@ document.addEventListener('click',e=>{
   if(a==='finish'){save('sessions/'+cur(),{date:cur(),week:ui.w,day:ui.d,step:sess(cur()).step||stepNow(),stage:sess(cur()).stage||stageNow(),finished:!sess(cur()).finished});stopRest();const y=scrollY;render();scrollTo(0,y)}
   if(a==='stop')stopRest();
   if(a[0]==='t'&&T)timerTap(a,n);
-  if(a==='more'){rest.end+=15000;drawRest()}
+  if(a==='more'&&rest.on){const n=Math.max(rest.end,Date.now())+15000;rest.end=n;rest.len=Math.max(rest.len,(n-Date.now())/1000);rest.over=false;$('#restname').textContent='Rest';bookRest();drawRest()}
+  if(a==='small')sizeRest(false);
+  if(a==='big')sizeRest(!$('#rest').classList.contains('mid'));
 });
 // rest timer
 let rest={end:0,id:0},audio=null;
 function wakeAudio(){try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();return audio.resume()}catch{return Promise.resolve()}}
-function beep(t,f=880,len=.15){const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;g.gain.value=.3;o.connect(g).connect(audio.destination);o.start(audio.currentTime+t);o.stop(audio.currentTime+t+len);return o}
-function startRest(s){if(s<=0)return;wakeAudio();clearInterval(rest.id);rest={end:Date.now()+s*1000,id:setInterval(drawRest,250)};$('#rest').hidden=false;drawRest()}
-function stopRest(){clearInterval(rest.id);$('#rest').hidden=true}
-function drawRest(){const s=Math.ceil((rest.end-Date.now())/1000);if(s<=0){stopRest();try{navigator.vibrate?.(300);beep(0);beep(.25)}catch{}return}$('#left').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+// Square wave with a short fade in and out: carries over music and phone speakers better than a pure tone.
+function beep(t,f=880,len=.15){const o=audio.createOscillator(),g=audio.createGain(),a=audio.currentTime+t;o.type='square';o.frequency.value=f;g.gain.setValueAtTime(0,a);g.gain.linearRampToValueAtTime(.45,a+.008);g.gain.setValueAtTime(.45,a+len-.01);g.gain.linearRampToValueAtTime(0,a+len);o.connect(g).connect(audio.destination);o.start(a);o.stop(a+len);return o}
+const quiet=l=>{l?.forEach(o=>{try{o.stop()}catch{}})};
+// Rest opens as a big card in the middle. "Make small" turns it into a bar above the menu, tapping the time makes it big again.
+function startRest(s){if(s<=0)return;stopRest();rest={end:Date.now()+s*1000,len:s,id:setInterval(drawRest,200),beeps:[],on:true};$('#restname').textContent='Rest';sizeRest(true);$('#rest').hidden=false;const mine=rest;wakeAudio().then(()=>{if(rest===mine)bookRest()});lockRest(mine);drawRest()}
+function stopRest(){clearInterval(rest.id);quiet(rest.beeps);try{rest.lock?.release()}catch{}rest.on=false;$('#rest').hidden=true}
+function sizeRest(big){$('#rest').classList.toggle('mid',big);$('#left').setAttribute('aria-label',big?'Time left':'Time left. Tap to make it big')}
+function lockRest(r){try{navigator.wakeLock?.request('screen').then(l=>{r.on&&rest===r?r.lock=l:l.release()}).catch(()=>{})}catch{}}
+function bookRest(){if(!audio)return;quiet(rest.beeps);const e=(rest.end-Date.now())/1000;try{rest.beeps=[[e-3,660,.12],[e-2,660,.12],[e-1,660,.12],[e,1040,.35],[e+.5,1040,.35]].filter(b=>b[0]>=0).map(b=>beep(...b))}catch{}}
+function drawRest(){
+  const ms=rest.end-Date.now(),s=Math.ceil(ms/1000);$('#restbar i').style.width=Math.max(0,Math.min(100,ms/rest.len/10))+'%';$('#rest').classList.toggle('go',s<=0);
+  if(s>0){$('#left').textContent=clock(s);return}
+  $('#left').textContent='Go';$('#restname').textContent='Rest over';if(!rest.over){rest.over=true;try{navigator.vibrate?.([300,150,300])}catch{}}
+  if(ms<-1500)stopRest();
+}
 // ---------- work timer: holds count up, blocks count down. Beeps are booked ahead on the audio clock ----------
 let T=null;
 const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
@@ -544,7 +559,7 @@ function timerTap(a,n){
   if(a==='tsave'){const x=T.x;writeSet(x,T.i,{v:T.res,done:true});const left=x.rest-Math.round((Date.now()-T.at)/1000);closeTimer();redraw(x.id);startRest(left);return}
   drawTimer();
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&T?.t0&&T.res==null){drawTimer();wakeAudio().then(book);try{navigator.wakeLock?.request('screen').then(l=>{T?T.lock=l:l.release()}).catch(()=>{})}catch{}}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&rest.on){drawRest();const r=rest;wakeAudio().then(()=>{if(r.on&&rest===r)bookRest()});lockRest(r)}if(!document.hidden&&T?.t0&&T.res==null){drawTimer();wakeAudio().then(book);try{navigator.wakeLock?.request('screen').then(l=>{T?T.lock=l:l.release()}).catch(()=>{})}catch{}}});
 const ro=new ResizeObserver(()=>{if(ui.view==='progress')chart()});ro.observe($('#app'));
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({view:ui.view,w:ui.w,d:ui.d,metric:ui.metric,open:ui.open}));
 function start(d){if(d&&d.view)ui={...ui,...d};render();status();connect().then(fromLink)}

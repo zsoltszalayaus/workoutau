@@ -163,6 +163,8 @@ function figure(p,o={}){
   function svg(x){return `<svg viewBox="0 -14 116 118" aria-hidden="true">${x}</svg>`}
 }
 
+// This plan uses fixed goals.
+const autoGoal=null;
 {
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -256,22 +258,45 @@ function planSections(){
 let ui={view:'day',...todayPos(),metric:HERO.m,open:{}};
 const stepNow=()=>+settings().step||1, stageNow=()=>settings().stage||'A';
 // Personal targets live only on this phone: settings.goals = {"week-day": {exerciseId: {lo, hi, kg}}}
-const planAt=(w,d)=>{const s=sess(key(dateOf(w,d))),step=+s.step||stepNow(),g=settings().goals?.[w+'-'+d]||{};
-  return sessionPlan(w,d,step,s.stage||stageNow(),settings().swaps||{}).map(x=>{const o=g[x.id];if(!o||(o.step&&o.step!==step))return x;const y={...x,fix:true};for(const k of['lo','hi','kg'])if(Number.isFinite(o[k]))y[k]=o[k];return y})};
+// settings.sets = {exerciseId: {n: sets more or fewer than the plan, from: first day}}
+const rawPlan=(w,d)=>{const k=key(dateOf(w,d)),s=sess(k),a=settings().sets||{};return sessionPlan(w,d,+s.step||stepNow(),s.stage||stageNow(),settings().swaps||{}).map(x=>{const q=a[x.id];return q?.n&&k>=q.from&&x.unit!=='tick'&&!(x.test&&x.sets<3)?{...x,sets:Math.max(1,Math.min(8,x.sets+q.n))}:x})};
+const planAt=(w,d)=>{const g=settings().goals?.[w+'-'+d]||{},step=+sess(key(dateOf(w,d))).step||stepNow();
+  return rawPlan(w,d).map(x=>{const o=g[x.id];if(!o||(o.step&&o.step!==step))return fromLog(x,w,d);const y={...x,fix:true};for(const k of['lo','hi','kg'])if(Number.isFinite(o[k]))y[k]=o[k];return y})};
+// Goals worked out from earlier sessions (see auto.js). Only reads the log, never writes to it.
+const daysBetween=(a,b)=>Math.round((new Date(b+'T12:00')-new Date(a+'T12:00'))/864e5);
+function fromLog(x,w,d){
+  if(!autoGoal)return x;const k=key(dateOf(w,d)),P=past(k),num=q=>Number.isFinite(+q.v)&&q.v!=null;
+  const runs=(id,name)=>P.map(p=>({p,e:sess(p).entries?.[id]})).filter(({e})=>e&&(!name||e.name===name)&&doneSets(e).some(num)).map(({p,e})=>({p,w:weekOf(p),e,sets:doneSets(e).filter(num).map(q=>({v:+q.v,kg:q.kg}))}));
+  if(x.id==='int'){const t=runs('run12')[0];return t?{...x,tip:x.tip+' On flat ground, start near '+Math.round(t.sets[0].v*1000/12*x.work/60/10)*10+' m per hard block, your last test pace. On hills, a bike or a hot day, go by effort only.'}:x}
+  let H=runs(x.id,x.name);const at=key(new Date()),seen=H[0]?.p; // a day still to come counts its gap from today
+  if(x.test&&!(w===1)){ // test day: show the number to beat
+    if(x.unit==='tick'||!H.length)return x;
+    let q=H.flatMap(h=>h.sets);const w1=x.kg!=null&&H.filter(h=>h.w===1).pop();if(w1){const m=Math.max(...w1.sets.map(s=>+s.kg));q=q.filter(s=>+s.kg===m)}
+    const b=Math[x.id==='reach'?'min':'max'](...q.map(s=>s.v));return{...x,why:'Best so far: '+b+(unitName[x.unit]?' '+unitName[x.unit]:'')+'. Beat it today.',beat:b};
+  }
+  const planOf=h=>rawPlan(h.w,daysBetween('2026-12-28',h.p)%7).find(q=>q.id===x.id);
+  H=H.filter(h=>!isCheck(h.w)||!planOf(h)?.test).map(h=>({...h,aim:readTarget(h.e.target),test:h.w===1&&!!planOf(h)?.test,hard:sess(h.p).feel==='Too hard'}));
+  const M=runs('pullmax')[0],pain=settings().pain,c={gap:seen?daysBetween(seen,k<at?k:at):0,pain:!!pain&&k>=pain,db:+settings().dbStep||2,max:M?Math.max(...M.sets.map(s=>s.v)):0,newMax:!!(M&&H[0]&&M.p>H[0].p)};
+  const g=autoGoal(x,H,c),A=AUTO[x.id];return g?{...x,...g,range:x.hi&&x.hi!==x.lo&&!A.add&&!A.friday?x.lo+' to '+Math.max(x.hi,A.hi||0):''}:x;
+}
+function painNote(k){
+  const p=autoGoal&&settings().pain;if(!p||k<p)return'';const n=daysBetween(p,key(new Date()));
+  return `<div class="note pain"><p><b>Sharp pain noted ${nice(new Date(p+'T12:00'))}.</b> Wrist and shoulder goals are frozen. Skip anything that hurts, and go one ladder step easier.${n>7?' It has been over a week, so see a physio.':' If it lasts over a week, see a physio.'}</p><button data-a="pain" data-n="">The pain is gone</button></div>`;
+}
 const unitName={reps:'reps',sec:'sec',km:'km',cm:'cm',tick:''};
-const target=x=>x.optional?'+'+x.work/60+' min':x.unit==='tick'?(x.sets>1?x.sets+' blocks':''):x.unit==='km'?'12 minutes':x.unit==='cm'?(x.sets>1?x.sets+' tries':''):`${x.sets} x ${x.test&&!x.hi?'max':x.hi&&x.hi!==x.lo?x.lo+' to '+x.hi:x.lo} ${unitName[x.unit]}`;
+const target=x=>x.optional?'+'+x.work/60+' min':x.unit==='tick'?(x.sets>1?x.sets+' blocks':''):x.unit==='km'?'12 minutes':x.unit==='cm'?(x.sets>1?x.sets+' tries':''):x.goal?(x.goal.every(v=>v===x.goal[0])?x.sets+' x '+x.goal[0]:x.goal.join(', '))+' '+unitName[x.unit]+(x.kg!=null?' at '+x.kg+' kg':''):`${x.sets} x ${x.test&&!x.hi?'max':x.hi&&x.hi!==x.lo?x.lo+' to '+x.hi:x.lo} ${unitName[x.unit]}`;
 const past=k=>Object.keys(all).filter(p=>p.startsWith('sessions/')&&p.slice(9)<k).map(p=>p.slice(9)).sort().reverse();
 const doneSets=e=>(e?.sets||[]).filter(s=>s&&s.done);
 function lastTime(x,k){for(const p of past(k)){const e=sess(p).entries?.[x.id];if(e&&e.name===x.name&&doneSets(e).length)return{k:p,e}}return null}
 function rows(x,k){
   const e=sess(k).entries?.[x.id],same=e?.name===x.name||!e?.name, last=lastTime(x,k), n=Math.max(x.sets,same?(e?.sets||[]).length:0);
   const w1=x.test&&(x.id==='press'||x.id==='split')?past(k).filter(p=>weekOf(p)===1).map(p=>doneSets(sess(p).entries?.[x.id])).find(s=>s.length):null;
-  const lk=w1?Math.max(...w1.map(q=>+q.kg)):last&&!x.fix?doneSets(last.e).slice(-1)[0].kg:null;
+  const lk=w1?Math.max(...w1.map(q=>+q.kg)):last&&!x.fix&&!x.goal?doneSets(last.e).slice(-1)[0].kg:null;
   return Array.from({length:n},(_,i)=>{const s=(same&&e?.sets?.[i])||{};let kg=s.kg??null;
     if(kg==null&&x.kg!=null){for(let j=i-1;j>=0&&kg==null;j--)kg=e?.sets?.[j]?.kg??null;kg=kg??lk??x.kg}
-    return{v:s.v??null,kg:x.kg!=null?kg:null,done:!!s.done,hint:(x.fix?null:doneSets(last?.e)[i]?.v)??(x.lo||null)}});
+    return{v:s.v??null,kg:x.kg!=null?kg:null,done:!!s.done,hint:x.goal?.[i]??(x.fix||x.goal?null:doneSets(last?.e)[i]?.v)??(x.lo||null)}});
 }
-const pct=(w,d)=>{const k=key(dateOf(w,d));let a=0,b=0;for(const x of planAt(w,d)){if(x.optional)continue;a+=x.sets;b+=Math.min(x.sets,doneSets(sess(k).entries?.[x.id]).length)}return a?b/a:0};
+const pct=(w,d)=>{const k=key(dateOf(w,d));let a=0,b=0;for(const x of rawPlan(w,d)){if(x.optional)continue;a+=x.sets;b+=Math.min(x.sets,doneSets(sess(k).entries?.[x.id]).length)}return a?b/a:0};
 const isDone=(w,d)=>!!sess(key(dateOf(w,d))).finished||pct(w,d)>=1;
 const fmt=(e,x)=>{const s=doneSets(e);if(!s.length)return'';if(s[0].v==null)return'done';const u=x?.unit||e.unit,kg=[...new Set(s.map(q=>q.kg).filter(q=>q!=null))];return kg.length>1?s.map(q=>q.kg+' kg x '+q.v).join(', '):(kg.length?kg[0]+' kg x ':'')+s.map(q=>q.v).join(', ')+(u&&u!=='reps'?' '+u:'')};
 
@@ -286,17 +311,18 @@ function guide(gk){
 }
 function card(x,k){
   const R=rows(x,k),all_=R.slice(0,x.sets).every(r=>r.done),last=lastTime(x,k),tick=x.unit==='tick',sw=SWAPS[x.id];
-  let up='';if(last&&x.hi&&x.kg!=null){const s=doneSets(last.e);if(s.length>=x.sets&&s.every(q=>q.v>=x.hi))up=`<p class="up">You hit ${x.hi} on every set last time. Go up by your smallest step from ${esc(s[0].kg)} kg.</p>`}
+  let up=x.why?`<p class="why${x.up?' rise':''}">${esc(x.why)}</p>`:'';if(!autoGoal&&last&&x.hi&&x.kg!=null){const s=doneSets(last.e);if(s.length>=x.sets&&s.every(q=>q.v>=x.hi))up=`<p class="up">You hit ${x.hi} on every set last time. Go up by your smallest step from ${esc(s[0].kg)} kg.</p>`}
   const set=(r,i)=>tick?`<button class="blk" data-a="tick" data-i="${i}" aria-pressed="${r.done}">${x.sets>1?i+1:r.done?'Done':'Mark done'}</button>`:
    `<div class="set${r.done?' on':''}"><span class="n">${i+1}</span>${x.kg!=null?num('kg',i,r.kg,'',1,'kg'):''}${num('v',i,r.v,r.hint,x.unit==='km'?.1:x.unit==='sec'?5:1,unitName[x.unit])}<button class="chk" data-a="tick" data-i="${i}" aria-pressed="${r.done}" aria-label="Set ${i+1} done"><svg viewBox="0 0 24 24"><path d="M5 13l5 5L19 7"/></svg></button></div>`;
   const num=(f,i,v,h,st,u)=>`<span class="num"><button data-a="dec" data-f="${f}" data-i="${i}" data-st="${st}" aria-label="Less ${u}">−</button><label><input id="${x.id}-${f}-${i}" data-f="${f}" data-i="${i}" inputmode="decimal" autocomplete="off" value="${esc(v??'')}" placeholder="${esc(h??'')}" aria-label="${u}, set ${i+1}"><i>${u}</i></label><button data-a="inc" data-f="${f}" data-i="${i}" data-st="${st}" aria-label="More ${u}">+</button></span>`;
   return `<article class="ex${all_?' done':''}" data-id="${x.id}"><header><h3>${esc(x.name)}</h3>${x.test?'<b class="test">Test</b>':x.optional?'<b class="opt">Optional</b>':''}</header>
-  <p class="goal"><b>${target(x)}</b>${x.rest?`<span>Rest ${x.rest>=60?(x.rest/60)+' min':x.rest+' sec'}</span>`:''}</p>
+  <p class="goal"><b>${target(x)}</b>${x.rest?`<span>Rest ${x.rest>=60?(x.rest/60)+' min':x.rest+' sec'}</span>`:''}${x.range?`<span>Range ${x.range}</span>`:''}</p>
   ${x.tip?`<p class="tip">${esc(x.tip)}</p>`:''}${last?`<p class="last">Last time, ${nice(new Date(last.k+'T12:00'))}: ${esc(fmt(last.e,x))}</p>`:''}${up}
   <div class="${tick?'blks':'sets'}">${R.map(set).join('')}</div>
   ${(x.unit==='sec'||x.work)&&R.some(r=>!r.done)?`<button class="timeit" data-a="time">${x.unit==='sec'?'Time set '+(R.findIndex(r=>!r.done)+1):x.id==='int'?(R.some(r=>r.done)?'Carry on with intervals':'Start interval timer'):'Start '+x.work/60+' minute timer'}</button>`:''}
+  ${x.goal&&x.kg>0&&R.length>1&&R[0].done&&R.some(r=>!r.done)&&+R[0].v<Math.min(x.lo,x.goal[0])?`<p class="why">Set 1 was under ${Math.min(x.lo,x.goal[0])}. Use ${lighter(+R[0].kg,AUTO[x.id].inc||+settings().dbStep||2)} kg for the rest.</p>`:''}
   <div class="foot">${G[x.g]?`<button class="link" data-a="guide" aria-expanded="${!!ui.open[x.id]}">${ui.open[x.id]?'Hide guide':'How to do it'}</button>`:''}${tick?'':`<button class="link" data-a="add">Add a set</button>`}${R.length>x.sets?`<button class="link" data-a="drop">Remove last set</button>`:''}</div>
-  ${ui.open[x.id]?guide(x.g)+(sw&&!x.test?`<div class="swap"><h4>Swap for variety</h4><p>Change every four weeks, not every week, so you can see progress.</p>${[sw.name,...sw.alt.map(a=>a[0])].map(n=>`<button data-a="swap" data-n="${esc(n)}" aria-pressed="${n===x.name}">${esc(n)}</button>`).join('')}</div>`:''):''}</article>`;
+  ${ui.open[x.id]?guide(x.g)+(autoGoal&&AUTO[x.id]&&!x.test?`<div class="swap"><h4>Sets each time</h4><p>Only change this if a check-in tells you to.</p><div class="seg"><button data-a="sets" data-n="-1" aria-label="One set fewer">−</button><b>${x.sets}</b><button data-a="sets" data-n="1" aria-label="One set more">+</button></div></div>`:'')+(sw&&!x.test?`<div class="swap"><h4>Swap for variety</h4><p>Change every four weeks, not every week, so you can see progress.</p>${[sw.name,...sw.alt.map(a=>a[0])].map(n=>`<button data-a="swap" data-n="${esc(n)}" aria-pressed="${n===x.name}">${esc(n)}</button>`).join('')}</div>`:''):''}</article>`;
 }
 const EASE=['Easy','About right','Too hard'];
 function dayView(){
@@ -305,9 +331,9 @@ function dayView(){
   return `<section class="hero"><div class="wrap"><p class="when">Week ${w} of 12, ${DAYNAMES[d]} ${nice(dateOf(w,d))}</p><h1>${dayTitle(w,d)}</h1><p class="min">${MINS[d]?dayMins(w,d)+' minutes'+(P.some(x=>x.optional)?', plus a 12-minute walk':''):WORDS.rest[0]}</p><div class="man">${figure(...HERO.fig)}</div>
   ${P.length?`<div class="bar" id="bar"><i style="width:${pct(w,d)*100}%"></i></div>`:''}</div></section>
   <div class="strip"><div class="wrap"><button data-a="wk" data-n="-1" ${w===1?'disabled':''} aria-label="Previous week">‹</button><div class="days">${DAYS.map((n,i)=>`<button data-a="go" data-w="${w}" data-d="${i}" class="${i===d?'cur':''}${isDone(w,i)&&i<6?' ok':''}${t.w===w&&t.d===i?' today':''}" ${i===d?'aria-current="date"':''}><span>${n}</span><b>${dateOf(w,i).getDate()}</b></button>`).join('')}</div><button data-a="wk" data-n="1" ${w===12?'disabled':''} aria-label="Next week">›</button></div></div>
-  <div class="wrap main">${note?`<p class="note">${note}</p>`:''}${isCheck(w)&&d===6?'<p class="up">Check-in week done. ${WORDS.send}</p>':''}
-  ${P.length?`<p class="howto">The grey number is your goal, or what you did last time. Tick to accept it, or type what you really did first.</p>`+P.map(x=>card(x,k)).join('')+
-  `<section class="fin"><h2>How was it?</h2><div class="seg">${EASE.map(e=>`<button data-a="feel" data-n="${e}" aria-pressed="${s.feel===e}">${e}</button>`).join('')}</div><label for="note">Notes</label><textarea id="note" rows="3" placeholder="Machine used, pain, wins">${esc(s.note||'')}</textarea><button class="big" data-a="finish" aria-pressed="${!!s.finished}">${s.finished?'Session finished. Tap to reopen':'Finish session'}</button></section>`
+  <div class="wrap main">${painNote(k)}${autoGoal&&P.length&&k>key(new Date())?'<p class="note">Still to come. These goals move as you log the days before it.</p>':''}${note?`<p class="note">${note}</p>`:''}${isCheck(w)&&d===6?'<p class="up">Check-in week done. ${WORDS.send}</p>':''}
+  ${P.length?`<p class="howto">${WORDS.howto||'The grey number is your goal, or what you did last time. Tick to accept it, or type what you really did first.'}</p>`+P.map(x=>card(x,k)).join('')+
+  `<section class="fin"><h2>How was it?</h2><div class="seg">${EASE.map(e=>`<button data-a="feel" data-n="${e}" aria-pressed="${s.feel===e}">${e}</button>`).join('')}</div>${autoGoal?`<button class="painb" data-a="pain" data-n="${k}" ${settings().pain?'hidden':''}>I felt sharp or pinching pain</button>`:''}<label for="note">Notes</label><textarea id="note" rows="3" placeholder="Machine used, pain, wins">${esc(s.note||'')}</textarea><button class="big" data-a="finish" aria-pressed="${!!s.finished}">${s.finished?'Session finished. Tap to reopen':'Finish session'}</button></section>`
   :`<section class="fin"><h2>Nothing to tick today</h2><p>${WORDS.rest[1]}</p><button class="big" data-a="go" data-w="${Math.min(12,w+1)}" data-d="0">See next Monday</button></section>`}</div>`;
 }
 
@@ -383,6 +409,8 @@ function importLog(text){
   const s=d.settings||{},c=settings(),p={};if(!c.step&&LADDER[s.step])p.step=+s.step;if(!c.stage&&STAGES[s.stage])p.stage=s.stage;
   if(obj(s.swaps)){const w={};for(const k in s.swaps)if(SWAPS[k]&&!c.swaps?.[k])w[k]=String(s.swaps[k]);if(Object.keys(w).length)p.swaps=w}
   if(obj(s.goals)){const g={};for(const k in s.goals)if(/^\d{1,2}-[0-6]$/.test(k)&&obj(s.goals[k])){g[k]={};for(const id in s.goals[k]){const q=s.goals[k][id];if(/^\w{1,20}$/.test(id)&&obj(q)){g[k][id]={};for(const f of['lo','hi','kg','step'])if(num0(q[f])!=null)g[k][id][f]=num0(q[f])}}}p.goals=g}
+  if(!c.dbStep&&[1,2,2.5].includes(s.dbStep))p.dbStep=s.dbStep;if(c.pain===undefined&&DATE.test(s.pain||''))p.pain=s.pain;
+  if(obj(s.sets)&&!c.sets){p.sets={};for(const id in s.sets){const q=s.sets[id];if(/^\w{1,20}$/.test(id)&&obj(q)&&Math.abs(+q.n)<=4&&DATE.test(q.from||''))p.sets[id]={n:+q.n,from:q.from}}}
   if(Object.keys(p).length)save('settings/main',p);
   return`${n} ${n===1?'day':'days'} added${kept?`, ${kept} already here and left as ${kept===1?'it was':'they were'}`:''}.${p.goals?' Your personal targets are set.':''}`;
 }
@@ -415,6 +443,7 @@ document.addEventListener('click',e=>{
   if(c){
     const x=planAt(ui.w,ui.d).find(q=>q.id===c.dataset.id),i=+b.dataset.i,R=rows(x,cur()),r=R[i];
     if(a==='guide'){ui.open[x.id]=!ui.open[x.id];redraw(x.id);if(!ui.open[x.id])document.querySelector(`.ex[data-id="${x.id}"]`).scrollIntoView({block:'nearest'});return}
+    if(a==='sets'){const q=settings().sets?.[x.id];save('settings/main',{sets:{[x.id]:{n:Math.max(-4,Math.min(4,(q?.n||0)+ +n)),from:q?.n&&q.from<cur()?q.from:cur()}}});redraw(x.id);return}
     if(a==='swap'){save('settings/main',{swaps:{[x.id]:n}});render();return}
     if(a==='time'){openTimer(x,R);return}
     if(a==='add')writeSet(x,R.length,{});
@@ -437,6 +466,8 @@ document.addEventListener('click',e=>{
   if(a==='go'){ui.view='day';ui.w=+b.dataset.w;ui.d=+b.dataset.d;render();scrollTo(0,0)}
   if(a==='wk'){ui.w=Math.max(1,Math.min(12,ui.w+ +n));render()}
   if(a==='metric'){ui.metric=n;const y=scrollY;render();scrollTo(0,y)}
+  if(a==='pain'){save('settings/main',{pain:n||null});render();scrollTo(0,0)}
+  if(a==='dbstep'){save('settings/main',{dbStep:+n});const y=scrollY;render();scrollTo(0,y)}
   if(a==='step'||a==='stage'){const v=a==='step'?+n:n,t=todayPos(),k=key(dateOf(t.w,t.d)),s=sess(k),used=['ladder','ladderF','hs'].some(q=>doneSets(s.entries?.[q]).length);save('settings/main',{[a]:v});if(s[a]&&!used)save('sessions/'+k,{[a]:v});const y=scrollY;render();scrollTo(0,y)}
   if(a==='feel'){const s=sess(cur());save('sessions/'+cur(),{date:cur(),week:ui.w,day:ui.d,feel:s.feel===n?null:n});b.parentElement.querySelectorAll('button').forEach(q=>q.setAttribute('aria-pressed',q===b&&s.feel!==n))}
   if(a==='finish'){save('sessions/'+cur(),{date:cur(),week:ui.w,day:ui.d,step:sess(cur()).step||stepNow(),stage:sess(cur()).stage||stageNow(),finished:!sess(cur()).finished});stopRest();const y=scrollY;render();scrollTo(0,y)}
@@ -470,7 +501,7 @@ const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const elapsed=()=>T.base+(T.t0?(Date.now()-T.t0)/1000:0);
 function openTimer(x,R){
   stopRest();const i=R.findIndex(r=>!r.done),pre=LS.get(APP+'.pre')||10;
-  T={x,i,pre,hold:x.unit==='sec',goal:x.unit==='sec'?(x.hi||x.lo):0,base:0,t0:Date.now(),beeps:[],id:setInterval(drawTimer,200),ticked:0,open:true};
+  T={x,i,pre,hold:x.unit==='sec',goal:x.unit==='sec'?(x.goal?.[i]||x.hi||x.lo):0,base:0,t0:Date.now(),beeps:[],id:setInterval(drawTimer,200),ticked:0,open:true};
   if(!T.hold){T.ph=[];const todo=x.id==='int'?R.map((r,j)=>j).filter(j=>!R[j].done):[i];todo.forEach((j,q)=>{T.ph.push({n:x.id==='int'?WORDS.hard+', block '+(j+1)+' of '+R.length:x.name,s:x.work,j});if(x.ease&&q<todo.length-1)T.ph.push({n:WORDS.easy,s:x.ease,easy:1})})}
   $('#timer').hidden=false;document.body.style.overflow='hidden';wakeAudio().then(book);
   try{navigator.wakeLock?.request('screen').then(l=>{T?T.lock=l:l.release()}).catch(()=>{})}catch{}
@@ -479,7 +510,7 @@ function openTimer(x,R){
 // beep plan in seconds from the start of the get-ready countdown: [time, pitch, length]
 function beepPlan(){
   const p=T.pre,b=[[p-3,520,.12],[p-2,520,.12],[p-1,520,.12],[p,1040,.5]];
-  if(T.hold){for(let s=5;s<=300;s+=5){if(s===T.goal)b.push([p+s,1320,.8]);else if(s%10===0)b.push([p+s,880,.12],[p+s+.2,880,.12]);else b.push([p+s,880,.12])}}
+  if(T.hold){if(T.goal)b.push([p+T.goal,1320,.8]);for(let s=5;s<=300;s+=5){if(Math.abs(s-T.goal)<2)continue;if(s%10===0)b.push([p+s,880,.12],[p+s+.2,880,.12]);else b.push([p+s,880,.12])}}
   else{let t=p;T.ph.forEach((h,q)=>{if(h.s>=600)b.push([t+h.s/2,880,.12],[t+h.s/2+.2,880,.12],[t+h.s-60,880,.12],[t+h.s-59.8,880,.12]);t+=h.s;for(const c of[3,2,1])b.push([t-c,520,.12]);const nx=T.ph[q+1];b.push([t,nx&&!nx.easy?1040:660,.6]);if(!nx)b.push([t+.8,660,.6])})}
   return b;
 }
@@ -491,7 +522,7 @@ function drawTimer(){
   if(!T)return;const e=elapsed()-T.pre;
   if(T.res!=null){paint('res','Your hold',T.res+' sec','Take off the seconds it took you to get down.','<button data-a="tadj" data-n="-1">− 1</button><button data-a="tadj" data-n="1">+ 1</button><button class="go" data-a="tsave">Save set</button><button data-a="tclose">Discard</button>');return}
   if(e<0){paint('ready','Get ready',String(Math.ceil(-e)),T.hold?'Long beep means start. Then one beep every 5 seconds, two beeps every 10, and a long high beep at '+T.goal+'.':'Long beep means start. Keep this screen on.',`<button data-a="tpre">Get ready: ${T.pre} sec</button><button data-a="tclose">Cancel</button>`);return}
-  if(T.hold){paint('work',T.x.name,String(Math.floor(e)),e>=T.goal?'Goal reached. Tap when you are down.':'Goal '+(T.x.hi&&T.x.hi!==T.x.lo?T.x.lo+' to '+T.x.hi:T.goal)+' sec','<button class="go" data-a="tstop">Stop</button>');return}
+  if(T.hold){paint('work',T.x.name,String(Math.floor(e)),e>=T.goal?'Goal reached. Tap when you are down.':'Goal '+(!T.x.goal&&T.x.hi&&T.x.hi!==T.x.lo?T.x.lo+' to '+T.x.hi:T.goal)+' sec','<button class="go" data-a="tstop">Stop</button>');return}
   let t=0,q=0;while(q<T.ph.length&&e>=t+T.ph[q].s){t+=T.ph[q].s;q++}
   while(T.ticked<q){const h=T.ph[T.ticked++];if(!h.easy&&T.x.unit==='tick'){writeSet(T.x,h.j,{done:true});redraw(T.x.id)}}
   if(q>=T.ph.length){const x=T.x;try{navigator.vibrate?.([300,100,300])}catch{}clearInterval(T.id);const late=T;T.id=0;setTimeout(()=>{if(T===late)closeTimer();if(x.unit==='km')document.getElementById(x.id+'-v-0')?.focus()},1600);paint('res',x.name,'Done',x.unit==='km'?'Now enter your distance.':'','');return}

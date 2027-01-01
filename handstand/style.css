@@ -64,3 +64,6 @@ nav>#rest{display:block;max-width:none}#restcard{display:flex;align-items:center
 #restore{display:grid;gap:10px;margin-top:12px}.file{display:grid;gap:8px}.file input{max-width:100%}#logmsg{color:var(--mut)}#banner.good{background:var(--blue)}
 #install{display:flex;width:100%;justify-content:center;align-items:center;min-height:52px;background:var(--blue);color:#fff;font-weight:700}
 nav{padding-bottom:env(safe-area-inset-bottom)}body{overscroll-behavior-y:contain}
+
+.why{margin-top:8px;padding:8px 12px;border-radius:8px;background:var(--pale);font-size:15px;font-weight:600}.why.rise{background:#e4eafc}.goal{flex-wrap:wrap;row-gap:0}.rules{padding-left:20px;display:grid;gap:8px}.stepq{margin:18px 0 8px}
+.pain{border-left:4px solid var(--red)}.pain button,.painb{margin-top:10px;min-height:44px;padding:0 14px;border:2px solid var(--line);border-radius:8px;background:#fff;font-weight:600}.painb{color:var(--red);margin-bottom:14px}.swap .seg b{display:grid;place-items:center}

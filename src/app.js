@@ -61,7 +61,7 @@ let ui={view:'day',...todayPos(),metric:HERO.m,open:{}};
 const stepNow=()=>+settings().step||1, stageNow=()=>settings().stage||'A';
 // Personal targets live only on this phone: settings.goals = {"week-day": {exerciseId: {lo, hi, kg}}}
 // settings.sets = {exerciseId: {n: sets more or fewer than the plan, from: first day}}
-const rawPlan=(w,d)=>{const k=key(dateOf(w,d)),s=sess(k),a=settings().sets||{};return sessionPlan(w,d,+s.step||stepNow(),s.stage||stageNow(),settings().swaps||{}).map(x=>{const q=a[x.id];return q?.n&&k>=q.from&&x.unit!=='tick'&&!(x.test&&x.sets<3)?{...x,sets:Math.max(1,Math.min(8,x.sets+q.n))}:x})};
+const rawPlan=(w,d)=>{const k=key(dateOf(w,d)),s=sess(k),a=settings().sets||{};return sessionPlan(w,d,+s.step||stepNow(),s.stage||stageNow(),settings().swaps||{}).map(x=>{const q=a[x.id];if(autoGoal&&x.kg>0)x.kg=nearest(x.kg);return q?.n&&k>=q.from&&x.unit!=='tick'&&!(x.test&&x.sets<3)?{...x,sets:Math.max(1,Math.min(8,x.sets+q.n))}:x})};
 const planAt=(w,d)=>{const g=settings().goals?.[w+'-'+d]||{},step=+sess(key(dateOf(w,d))).step||stepNow();
   return rawPlan(w,d).map(x=>{const o=g[x.id];if(!o||(o.step&&o.step!==step))return fromLog(x,w,d);const y={...x,fix:true};for(const k of['lo','hi','kg'])if(Number.isFinite(o[k]))y[k]=o[k];return y})};
 // Goals worked out from earlier sessions (see auto.js). Only reads the log, never writes to it.
@@ -78,7 +78,7 @@ function fromLog(x,w,d){
   }
   const planOf=h=>rawPlan(h.w,daysBetween('2026-12-28',h.p)%7).find(q=>q.id===x.id);
   H=H.filter(h=>!isCheck(h.w)||!planOf(h)?.test).map(h=>({...h,aim:readTarget(h.e.target),test:h.w===1&&!!planOf(h)?.test,hard:sess(h.p).feel==='Too hard'}));
-  const M=runs('pullmax')[0],pain=settings().pain,c={gap:seen?daysBetween(seen,k<at?k:at):0,pain:!!pain&&k>=pain,db:+settings().dbStep||2,max:M?Math.max(...M.sets.map(s=>s.v)):0,newMax:!!(M&&H[0]&&M.p>H[0].p)};
+  const M=runs('pullmax')[0],pain=settings().pain,c={gap:seen?daysBetween(seen,k<at?k:at):0,pain:!!pain&&k>=pain,max:M?Math.max(...M.sets.map(s=>s.v)):0,newMax:!!(M&&H[0]&&M.p>H[0].p)};
   const g=autoGoal(x,H,c),A=AUTO[x.id];return g?{...x,...g,range:x.hi&&x.hi!==x.lo&&!A.add&&!A.friday?x.lo+' to '+Math.max(x.hi,A.hi||0):''}:x;
 }
 function painNote(k){
@@ -122,7 +122,7 @@ function card(x,k){
   ${x.tip?`<p class="tip">${esc(x.tip)}</p>`:''}${last?`<p class="last">Last time, ${nice(new Date(last.k+'T12:00'))}: ${esc(fmt(last.e,x))}</p>`:''}${up}
   <div class="${tick?'blks':'sets'}">${R.map(set).join('')}</div>
   ${(x.unit==='sec'||x.work)&&R.some(r=>!r.done)?`<button class="timeit" data-a="time">${x.unit==='sec'?'Time set '+(R.findIndex(r=>!r.done)+1):x.id==='int'?(R.some(r=>r.done)?'Carry on with intervals':'Start interval timer'):'Start '+x.work/60+' minute timer'}</button>`:''}
-  ${x.goal&&x.kg>0&&R.length>1&&R[0].done&&R.some(r=>!r.done)&&+R[0].v<Math.min(x.lo,x.goal[0])?`<p class="why">Set 1 was under ${Math.min(x.lo,x.goal[0])}. Use ${lighter(+R[0].kg,AUTO[x.id].inc||+settings().dbStep||2)} kg for the rest.</p>`:''}
+  ${x.goal&&x.kg>0&&R.length>1&&R[0].done&&R.some(r=>!r.done)&&+R[0].v<Math.min(x.lo,x.goal[0])?`<p class="why">Set 1 was under ${Math.min(x.lo,x.goal[0])}. Use ${lighter(+R[0].kg)} kg for the rest.</p>`:''}
   <div class="foot">${G[x.g]?`<button class="link" data-a="guide" aria-expanded="${!!ui.open[x.id]}">${ui.open[x.id]?'Hide guide':'How to do it'}</button>`:''}${tick?'':`<button class="link" data-a="add">Add a set</button>`}${R.length>x.sets?`<button class="link" data-a="drop">Remove last set</button>`:''}</div>
   ${ui.open[x.id]?guide(x.g)+(autoGoal&&AUTO[x.id]&&!x.test?`<div class="swap"><h4>Sets each time</h4><p>Only change this if a check-in tells you to.</p><div class="seg"><button data-a="sets" data-n="-1" aria-label="One set fewer">−</button><b>${x.sets}</b><button data-a="sets" data-n="1" aria-label="One set more">+</button></div></div>`:'')+(sw&&!x.test?`<div class="swap"><h4>Swap for variety</h4><p>Change every four weeks, not every week, so you can see progress.</p>${[sw.name,...sw.alt.map(a=>a[0])].map(n=>`<button data-a="swap" data-n="${esc(n)}" aria-pressed="${n===x.name}">${esc(n)}</button>`).join('')}</div>`:''):''}</article>`;
 }
@@ -214,7 +214,7 @@ function importLog(text){
   const s=d.settings||{},c=settings(),p={};if(!c.step&&LADDER[s.step])p.step=+s.step;if(!c.stage&&STAGES[s.stage])p.stage=s.stage;
   if(obj(s.swaps)){const w={};for(const k in s.swaps)if(SWAPS[k]&&!c.swaps?.[k])w[k]=String(s.swaps[k]);if(Object.keys(w).length)p.swaps=w}
   if(obj(s.goals)){const g={};for(const k in s.goals)if(/^\d{1,2}-[0-6]$/.test(k)&&obj(s.goals[k])){g[k]={};for(const id in s.goals[k]){const q=s.goals[k][id];if(/^\w{1,20}$/.test(id)&&obj(q)){g[k][id]={};for(const f of['lo','hi','kg','step'])if(num0(q[f])!=null)g[k][id][f]=num0(q[f])}}}p.goals=g}
-  if(!c.dbStep&&[1,2,2.5].includes(s.dbStep))p.dbStep=s.dbStep;if(c.pain===undefined&&DATE.test(s.pain||''))p.pain=s.pain;
+  if(c.pain===undefined&&DATE.test(s.pain||''))p.pain=s.pain;
   if(obj(s.sets)&&!c.sets){p.sets={};for(const id in s.sets){const q=s.sets[id];if(/^\w{1,20}$/.test(id)&&obj(q)&&Math.abs(+q.n)<=4&&DATE.test(q.from||''))p.sets[id]={n:+q.n,from:q.from}}}
   if(Object.keys(p).length)save('settings/main',p);
   return`${n} ${n===1?'day':'days'} added${kept?`, ${kept} already here and left as ${kept===1?'it was':'they were'}`:''}.${p.goals?' Your personal targets are set.':''}`;
@@ -253,7 +253,7 @@ document.addEventListener('click',e=>{
     if(a==='time'){openTimer(x,R);return}
     if(a==='add')writeSet(x,R.length,{});
     if(a==='drop')writeSet(x,0,{},true);
-    if(a==='inc'||a==='dec'){const f=b.dataset.f,st=+b.dataset.st,base=r[f]??(f==='v'?r.hint:0)??0;writeSet(x,i,{[f]:Math.max(0,Math.round((base+(a==='inc'?st:-st))*100)/100)})}
+    if(a==='inc'||a==='dec'){const f=b.dataset.f,st=+b.dataset.st,base=r[f]??(f==='v'?r.hint:0)??0;writeSet(x,i,{[f]:f==='kg'&&autoGoal?(a==='inc'?heavier(base):base>WEIGHTS[0]?atMost(base-.01):0):Math.max(0,Math.round((base+(a==='inc'?st:-st))*100)/100)})}
     let said=null;if(a==='tick'){
       if(r.done){writeSet(x,i,{done:false});stopRest();said=null}
       else{const v=x.unit==='tick'?null:r.v??r.hint;if(x.unit!=='tick'&&v==null){c.querySelector(`#${x.id}-v-${i}`).focus();return}
@@ -272,7 +272,6 @@ document.addEventListener('click',e=>{
   if(a==='wk'){ui.w=Math.max(1,Math.min(12,ui.w+ +n));render()}
   if(a==='metric'){ui.metric=n;const y=scrollY;render();scrollTo(0,y)}
   if(a==='pain'){save('settings/main',{pain:n||null});render();scrollTo(0,0)}
-  if(a==='dbstep'){save('settings/main',{dbStep:+n});const y=scrollY;render();scrollTo(0,y)}
   if(a==='step'||a==='stage'){const v=a==='step'?+n:n,t=todayPos(),k=key(dateOf(t.w,t.d)),s=sess(k),used=['ladder','ladderF','hs'].some(q=>doneSets(s.entries?.[q]).length);save('settings/main',{[a]:v});if(s[a]&&!used)save('sessions/'+k,{[a]:v});const y=scrollY;render();scrollTo(0,y)}
   if(a==='feel'){const s=sess(cur());save('sessions/'+cur(),{date:cur(),week:ui.w,day:ui.d,feel:s.feel===n?null:n});b.parentElement.querySelectorAll('button').forEach(q=>q.setAttribute('aria-pressed',q===b&&s.feel!==n))}
   if(a==='finish'){save('sessions/'+cur(),{date:cur(),week:ui.w,day:ui.d,step:sess(cur()).step||stepNow(),stage:sess(cur()).stage||stageNow(),finished:!sess(cur()).finished});stopRest();const y=scrollY;render();scrollTo(0,y)}

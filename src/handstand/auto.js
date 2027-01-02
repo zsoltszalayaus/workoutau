@@ -1,11 +1,12 @@
 // Suggests the next goal for each exercise from the saved log. Pure functions: nothing here is stored,
 // so the log stays as it is and a corrected result changes the next goal straight away.
 // hi: reps to reach on every set before it gets harder. top: reps to stop at once the dumbbells are at their limit.
-// inc: weight step in kg (dumbbells use the step chosen on the Plan tab). add: seconds to add to a hold, up to max.
+// add: seconds to add to a hold, up to max.
 // pain: goal is frozen while a sharp pain is noted.
-const DB_MAX = 24;
+// The only weights the adjustable dumbbells can be set to. The gaps are uneven, so weights move from one setting to the next.
+const WEIGHTS = [2.5, 3.5, 4.5, 5.5, 6.5, 8, 9, 10, 11.5, 13.5, 16, 18, 20.5, 22.5, 24], DB_MAX = WEIGHTS[WEIGHTS.length - 1];
 const AUTO = {
-  press:{pain:1}, lat:{}, fly:{}, latF:{}, flyF:{}, squat:{top:20}, row:{}, split:{hi:10}, rdl:{hi:10}, wpull:{inc:2.5},
+  press:{pain:1}, lat:{}, fly:{}, latF:{}, flyF:{}, squat:{top:20}, row:{}, split:{hi:10}, rdl:{hi:10}, wpull:{},
   ladder:{ladder:1,pain:1}, ladderF:{pain:1}, walkout:{}, dip:{pain:1}, knee:{}, calf:{hi:15}, pull:{friday:1},
   hold:{add:2,max:60,pain:1}, hollow:{add:5,max:60}, side:{add:5,max:60}
 };
@@ -15,7 +16,12 @@ const HARDER = {
   'Hanging knee or leg raise':'straighten your legs a little more','Hamstring walkout':'walk out further','Single-leg calf raise, slow':'hold a dumbbell',
   'Pike push-up, hands raised on a step':'use a lower step'
 };
-const nearest = (v, s) => Math.round(Math.round(v / s + 1e-9) * s * 100) / 100;
+// Nearest setting (the heavier one if it is a tie), the next one up, and the heaviest one that is not above v
+const nearest = v => v > 0 ? WEIGHTS.reduce((a, w) => Math.abs(w - v) <= Math.abs(a - v) ? w : a) : 0;
+const heavier = v => WEIGHTS.find(w => w > v) ?? DB_MAX;
+const atMost = v => v > 0 ? WEIGHTS.filter(w => w <= v).pop() ?? WEIGHTS[0] : 0;
+// Reps to expect at another weight, from the usual one-rep-max formula
+const repsAt = (reps, from, to) => Math.floor((from * (1 + reps / 30) / to - 1) * 30);
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 // "3 x 8 to 12 reps", "3 x 12 reps at 8 kg" or "12, 11, 10 reps" as one number per set
 function readTarget(t) {
@@ -23,11 +29,11 @@ function readTarget(t) {
   if (m) return Array(+m[1]).fill(+m[2]);
   return /^\d+(, \d+)+/.test(t || '') ? /^[\d, ]+/.exec(t)[0].split(',').map(Number) : null;
 }
-// Lighter by about 10%, always a step the dumbbells or backpack can make
-const lighter = (kg, inc) => Math.max(0, Math.round((kg - Math.max(inc, nearest(kg * .1, inc))) * 100) / 100);
+// Lighter by about 10%, always at least one setting down
+const lighter = kg => {const w = nearest(kg * .9); return w < kg ? w : atMost(kg - .01)};
 
 // x: the exercise from the plan. H: earlier sessions of it, newest first: {sets:[{v,kg}], aim:[per set], test, hard}.
-// c: {gap: days since the last one, db: dumbbell step, pain, max: latest pull-up test, newMax: tested since the last Friday}
+// c: {gap: days since the last one, pain, max: latest pull-up test, newMax: tested since the last Friday}
 function autoGoal(x, H, c) {
   const A = AUTO[x.id], lo = x.lo;
   if (!A || (!H.length && !(A.friday && c.max))) return null;
@@ -35,18 +41,18 @@ function autoGoal(x, H, c) {
   const main = h => h.sets.slice(0, h.aim?.length || x.sets), vals = h => main(h).map(s => s.v);
   const aimAt = (h, i) => h.aim?.[i] ?? lo, hit = h => vals(h).length >= (h.aim?.length || x.sets) && vals(h).every((v, i) => v >= aimAt(h, i));
   const short = h => !h.test && vals(h)[0] < Math.min(lo, aimAt(h, 0)); // later sets fade normally, so the first one decides
-  const L = H[0], M = H[1], r = L ? vals(L) : [], wt = x.kg != null, inc = A.inc || c.db;
+  const L = H[0], M = H[1], r = L ? vals(L) : [], wt = x.kg != null;
   const k = L ? main(L).map(s => +s.kg || 0) : [], topKg = Math.max(0, ...k), mixed = k.some(v => v !== k[0]);
-  const less = why => wt ? out(r.map(v => Math.max(lo, Math.min(v, x.hi))), why, lighter(topKg, inc)) : out([Math.max(1, Math.floor(mean(r) * .9))], why);
+  const less = why => wt ? out(r.map(v => Math.max(lo, Math.min(v, x.hi))), why, lighter(topKg)) : out([Math.max(1, Math.floor(mean(r) * .9))], why);
   const again = L && hit(L) ? r : (L?.aim || [lo]), twice = L && M && !hit(L) && !hit(M) && !L.test && !M.test;
-  const evenly = () => out([Math.max(1, Math.floor(mean(r)))], 'You missed this goal twice, so a small step back. Then build again.', wt ? topKg : null);
+  const evenly = () => out([Math.max(1, Math.floor(mean(r)))], 'You missed this goal twice, so a small step back. Then build again.', wt ? atMost(topKg) : null);
 
   if (L) {
-    if (c.pain && A.pain) return out(r, 'Frozen while you have sharp pain. Skip it if it hurts.' + (A.ladder ? (x.name === LADDER[1].n ? ' Or do it with your hands raised on a step.' : ' Or go one ladder step easier.') : ''), wt ? Math.min(...k) : null);
+    if (c.pain && A.pain) return out(r, 'Frozen while you have sharp pain. Skip it if it hurts.' + (A.ladder ? (x.name === LADDER[1].n ? ' Or do it with your hands raised on a step.' : ' Or go one ladder step easier.') : ''), wt ? atMost(Math.min(...k)) : null);
     if (c.gap > 21) return less('It has been over three weeks, so start about 10% easier.');
     if (L.hard && M?.hard) return less('Too hard twice in a row, so about 10% easier.');
-    if (!mixed && c.gap >= 10) return out(r, 'It has been a while, so repeat your last numbers.', wt ? topKg : null);
-    if (!mixed && L.hard) return out(r, 'Same as last time, because you said it was too hard.', wt ? topKg : null);
+    if (!mixed && c.gap >= 10) return out(r, 'It has been a while, so repeat your last numbers.', wt ? atMost(topKg) : null);
+    if (!mixed && L.hard) return out(r, 'Same as last time, because you said it was too hard.', wt ? atMost(topKg) : null);
   }
 
   if (A.friday) {
@@ -82,21 +88,25 @@ function autoGoal(x, H, c) {
     return out(r.map(v => cap(v + 1)), 'You hit every set, so one more rep each.', null, true);
   }
 
-  if (L.test && !mixed) return out([cap(Math.max(lo, Math.floor(mean(r))))], 'Set from your first test.', topKg);
+  if (L.test && !mixed) return out([cap(Math.max(lo, Math.floor(mean(r))))], 'Set from your first test.', nearest(topKg));
   if (mixed) { // all sets count: a first set that was too heavy and the lighter ones after it meet in the middle
-    const climbed = k[k.length - 1] === topKg && r[r.length - 1] >= lo, W = climbed ? topKg : Math.min(topKg, Math.max(Math.min(...k), nearest(mean(k), inc)));
-    return out([lo], climbed ? 'You finished on this weight last time. Use it for every set.' : 'You went from ' + k[0] + ' to ' + Math.min(...L.sets.map(s => +s.kg || 0)) + ' kg last time, so start in between. Under ' + lo + ' on set 1? Use ' + lighter(W, inc) + ' kg for the rest.', W);
+    const climbed = k[k.length - 1] === topKg && r[r.length - 1] >= lo, W = nearest(climbed ? topKg : mean(k));
+    return out([lo], climbed ? 'You finished on this weight last time. Use it for every set.' : 'You went from ' + k[0] + ' to ' + Math.min(...L.sets.map(s => +s.kg || 0)) + ' kg last time, so start in between. Under ' + lo + ' on set 1? Use ' + lighter(W) + ' kg for the rest.', W);
   }
   const W = topKg;
-  if (M && short(L) && short(M) && W >= Math.max(...main(M).map(s => +s.kg || 0))) return out([lo], 'First set too low twice in a row, so a little lighter. Then build again.', lighter(W, inc));
+  if (!WEIGHTS.includes(W) && W > 0 && !(hit(L) && r.every(v => v >= hi))) { // logged a weight the dumbbells do not have
+    const to = short(L) ? atMost(W) : nearest(W); // never heavier when the first set was already short
+    return out(r.map(v => cap(Math.max(lo, repsAt(v, W, to)))), 'Your dumbbells have no ' + W + ' kg setting, so this is the same effort at ' + to + ' kg.', to);
+  }
+  if (M && short(L) && short(M) && W >= Math.max(...main(M).map(s => +s.kg || 0))) return out([lo], 'First set too low twice in a row, so a little lighter. Then build again.', lighter(W));
   if (short(L)) return out(again, 'Same weight again. Aim to get the first set up to ' + again[0] + '.', W);
   if (twice) return evenly();
   if (!hit(L)) return out(again, 'Same weight and goal. Get every set before it goes up.', W);
   if (r.every(v => v >= hi)) {
     const end = A.top || 15;
-    if (!A.inc && W >= DB_MAX) return out(r.map(v => Math.min(end, v + 1)), r.every(v => v >= end) ? 'Your dumbbells stop at ' + DB_MAX + ' kg, so lower for 3 seconds on every rep.' : 'Your dumbbells stop at ' + DB_MAX + ' kg, so add reps.', W, true);
-    const up = A.inc ? W + inc : Math.min(DB_MAX, W + inc), big = W > 0 && (up - W) / W > .25; // a big jump restarts a little under the range
-    return out([big ? lo - 2 : lo], 'You got ' + hi + ' on every set at ' + W + ' kg, so the weight goes up.' + (big ? ' Big jump, so fewer reps.' : ''), up, true);
+    if (W >= DB_MAX) return out(r.map(v => Math.min(end, v + 1)), r.every(v => v >= end) ? 'Your dumbbells stop at ' + DB_MAX + ' kg, so lower for 3 seconds on every rep.' : 'Your dumbbells stop at ' + DB_MAX + ' kg, so add reps.', W, true);
+    const up = heavier(W), big = W > 0 && (up - W) / W > .2; // a big jump restarts a little under the range, a small one keeps some of the reps
+    return out([big ? lo - 2 : W > 0 && x.id !== 'wpull' ? Math.min(hi - 1, Math.max(lo, repsAt(hi, W, up) - 1)) : lo], 'You got ' + hi + ' on every set at ' + W + ' kg, so the weight goes up.' + (big ? ' Big jump, so fewer reps.' : ''), up, true);
   }
   return out(r.map(v => cap(v + 1)), 'You hit every set, so one more rep each.', W, true);
 }

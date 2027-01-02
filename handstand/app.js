@@ -209,11 +209,12 @@ function figure(p,o={}){
 // Suggests the next goal for each exercise from the saved log. Pure functions: nothing here is stored,
 // so the log stays as it is and a corrected result changes the next goal straight away.
 // hi: reps to reach on every set before it gets harder. top: reps to stop at once the dumbbells are at their limit.
-// inc: weight step in kg (dumbbells use the step chosen on the Plan tab). add: seconds to add to a hold, up to max.
+// add: seconds to add to a hold, up to max.
 // pain: goal is frozen while a sharp pain is noted.
-const DB_MAX = 24;
+// The only weights the adjustable dumbbells can be set to. The gaps are uneven, so weights move from one setting to the next.
+const WEIGHTS = [2.5, 3.5, 4.5, 5.5, 6.5, 8, 9, 10, 11.5, 13.5, 16, 18, 20.5, 22.5, 24], DB_MAX = WEIGHTS[WEIGHTS.length - 1];
 const AUTO = {
-  press:{pain:1}, lat:{}, fly:{}, latF:{}, flyF:{}, squat:{top:20}, row:{}, split:{hi:10}, rdl:{hi:10}, wpull:{inc:2.5},
+  press:{pain:1}, lat:{}, fly:{}, latF:{}, flyF:{}, squat:{top:20}, row:{}, split:{hi:10}, rdl:{hi:10}, wpull:{},
   ladder:{ladder:1,pain:1}, ladderF:{pain:1}, walkout:{}, dip:{pain:1}, knee:{}, calf:{hi:15}, pull:{friday:1},
   hold:{add:2,max:60,pain:1}, hollow:{add:5,max:60}, side:{add:5,max:60}
 };
@@ -223,7 +224,12 @@ const HARDER = {
   'Hanging knee or leg raise':'straighten your legs a little more','Hamstring walkout':'walk out further','Single-leg calf raise, slow':'hold a dumbbell',
   'Pike push-up, hands raised on a step':'use a lower step'
 };
-const nearest = (v, s) => Math.round(Math.round(v / s + 1e-9) * s * 100) / 100;
+// Nearest setting (the heavier one if it is a tie), the next one up, and the heaviest one that is not above v
+const nearest = v => v > 0 ? WEIGHTS.reduce((a, w) => Math.abs(w - v) <= Math.abs(a - v) ? w : a) : 0;
+const heavier = v => WEIGHTS.find(w => w > v) ?? DB_MAX;
+const atMost = v => v > 0 ? WEIGHTS.filter(w => w <= v).pop() ?? WEIGHTS[0] : 0;
+// Reps to expect at another weight, from the usual one-rep-max formula
+const repsAt = (reps, from, to) => Math.floor((from * (1 + reps / 30) / to - 1) * 30);
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 // "3 x 8 to 12 reps", "3 x 12 reps at 8 kg" or "12, 11, 10 reps" as one number per set
 function readTarget(t) {
@@ -231,11 +237,11 @@ function readTarget(t) {
   if (m) return Array(+m[1]).fill(+m[2]);
   return /^\d+(, \d+)+/.test(t || '') ? /^[\d, ]+/.exec(t)[0].split(',').map(Number) : null;
 }
-// Lighter by about 10%, always a step the dumbbells or backpack can make
-const lighter = (kg, inc) => Math.max(0, Math.round((kg - Math.max(inc, nearest(kg * .1, inc))) * 100) / 100);
+// Lighter by about 10%, always at least one setting down
+const lighter = kg => {const w = nearest(kg * .9); return w < kg ? w : atMost(kg - .01)};
 
 // x: the exercise from the plan. H: earlier sessions of it, newest first: {sets:[{v,kg}], aim:[per set], test, hard}.
-// c: {gap: days since the last one, db: dumbbell step, pain, max: latest pull-up test, newMax: tested since the last Friday}
+// c: {gap: days since the last one, pain, max: latest pull-up test, newMax: tested since the last Friday}
 function autoGoal(x, H, c) {
   const A = AUTO[x.id], lo = x.lo;
   if (!A || (!H.length && !(A.friday && c.max))) return null;
@@ -243,18 +249,18 @@ function autoGoal(x, H, c) {
   const main = h => h.sets.slice(0, h.aim?.length || x.sets), vals = h => main(h).map(s => s.v);
   const aimAt = (h, i) => h.aim?.[i] ?? lo, hit = h => vals(h).length >= (h.aim?.length || x.sets) && vals(h).every((v, i) => v >= aimAt(h, i));
   const short = h => !h.test && vals(h)[0] < Math.min(lo, aimAt(h, 0)); // later sets fade normally, so the first one decides
-  const L = H[0], M = H[1], r = L ? vals(L) : [], wt = x.kg != null, inc = A.inc || c.db;
+  const L = H[0], M = H[1], r = L ? vals(L) : [], wt = x.kg != null;
   const k = L ? main(L).map(s => +s.kg || 0) : [], topKg = Math.max(0, ...k), mixed = k.some(v => v !== k[0]);
-  const less = why => wt ? out(r.map(v => Math.max(lo, Math.min(v, x.hi))), why, lighter(topKg, inc)) : out([Math.max(1, Math.floor(mean(r) * .9))], why);
+  const less = why => wt ? out(r.map(v => Math.max(lo, Math.min(v, x.hi))), why, lighter(topKg)) : out([Math.max(1, Math.floor(mean(r) * .9))], why);
   const again = L && hit(L) ? r : (L?.aim || [lo]), twice = L && M && !hit(L) && !hit(M) && !L.test && !M.test;
-  const evenly = () => out([Math.max(1, Math.floor(mean(r)))], 'You missed this goal twice, so a small step back. Then build again.', wt ? topKg : null);
+  const evenly = () => out([Math.max(1, Math.floor(mean(r)))], 'You missed this goal twice, so a small step back. Then build again.', wt ? atMost(topKg) : null);
 
   if (L) {
-    if (c.pain && A.pain) return out(r, 'Frozen while you have sharp pain. Skip it if it hurts.' + (A.ladder ? (x.name === LADDER[1].n ? ' Or do it with your hands raised on a step.' : ' Or go one ladder step easier.') : ''), wt ? Math.min(...k) : null);
+    if (c.pain && A.pain) return out(r, 'Frozen while you have sharp pain. Skip it if it hurts.' + (A.ladder ? (x.name === LADDER[1].n ? ' Or do it with your hands raised on a step.' : ' Or go one ladder step easier.') : ''), wt ? atMost(Math.min(...k)) : null);
     if (c.gap > 21) return less('It has been over three weeks, so start about 10% easier.');
     if (L.hard && M?.hard) return less('Too hard twice in a row, so about 10% easier.');
-    if (!mixed && c.gap >= 10) return out(r, 'It has been a while, so repeat your last numbers.', wt ? topKg : null);
-    if (!mixed && L.hard) return out(r, 'Same as last time, because you said it was too hard.', wt ? topKg : null);
+    if (!mixed && c.gap >= 10) return out(r, 'It has been a while, so repeat your last numbers.', wt ? atMost(topKg) : null);
+    if (!mixed && L.hard) return out(r, 'Same as last time, because you said it was too hard.', wt ? atMost(topKg) : null);
   }
 
   if (A.friday) {
@@ -290,21 +296,25 @@ function autoGoal(x, H, c) {
     return out(r.map(v => cap(v + 1)), 'You hit every set, so one more rep each.', null, true);
   }
 
-  if (L.test && !mixed) return out([cap(Math.max(lo, Math.floor(mean(r))))], 'Set from your first test.', topKg);
+  if (L.test && !mixed) return out([cap(Math.max(lo, Math.floor(mean(r))))], 'Set from your first test.', nearest(topKg));
   if (mixed) { // all sets count: a first set that was too heavy and the lighter ones after it meet in the middle
-    const climbed = k[k.length - 1] === topKg && r[r.length - 1] >= lo, W = climbed ? topKg : Math.min(topKg, Math.max(Math.min(...k), nearest(mean(k), inc)));
-    return out([lo], climbed ? 'You finished on this weight last time. Use it for every set.' : 'You went from ' + k[0] + ' to ' + Math.min(...L.sets.map(s => +s.kg || 0)) + ' kg last time, so start in between. Under ' + lo + ' on set 1? Use ' + lighter(W, inc) + ' kg for the rest.', W);
+    const climbed = k[k.length - 1] === topKg && r[r.length - 1] >= lo, W = nearest(climbed ? topKg : mean(k));
+    return out([lo], climbed ? 'You finished on this weight last time. Use it for every set.' : 'You went from ' + k[0] + ' to ' + Math.min(...L.sets.map(s => +s.kg || 0)) + ' kg last time, so start in between. Under ' + lo + ' on set 1? Use ' + lighter(W) + ' kg for the rest.', W);
   }
   const W = topKg;
-  if (M && short(L) && short(M) && W >= Math.max(...main(M).map(s => +s.kg || 0))) return out([lo], 'First set too low twice in a row, so a little lighter. Then build again.', lighter(W, inc));
+  if (!WEIGHTS.includes(W) && W > 0 && !(hit(L) && r.every(v => v >= hi))) { // logged a weight the dumbbells do not have
+    const to = short(L) ? atMost(W) : nearest(W); // never heavier when the first set was already short
+    return out(r.map(v => cap(Math.max(lo, repsAt(v, W, to)))), 'Your dumbbells have no ' + W + ' kg setting, so this is the same effort at ' + to + ' kg.', to);
+  }
+  if (M && short(L) && short(M) && W >= Math.max(...main(M).map(s => +s.kg || 0))) return out([lo], 'First set too low twice in a row, so a little lighter. Then build again.', lighter(W));
   if (short(L)) return out(again, 'Same weight again. Aim to get the first set up to ' + again[0] + '.', W);
   if (twice) return evenly();
   if (!hit(L)) return out(again, 'Same weight and goal. Get every set before it goes up.', W);
   if (r.every(v => v >= hi)) {
     const end = A.top || 15;
-    if (!A.inc && W >= DB_MAX) return out(r.map(v => Math.min(end, v + 1)), r.every(v => v >= end) ? 'Your dumbbells stop at ' + DB_MAX + ' kg, so lower for 3 seconds on every rep.' : 'Your dumbbells stop at ' + DB_MAX + ' kg, so add reps.', W, true);
-    const up = A.inc ? W + inc : Math.min(DB_MAX, W + inc), big = W > 0 && (up - W) / W > .25; // a big jump restarts a little under the range
-    return out([big ? lo - 2 : lo], 'You got ' + hi + ' on every set at ' + W + ' kg, so the weight goes up.' + (big ? ' Big jump, so fewer reps.' : ''), up, true);
+    if (W >= DB_MAX) return out(r.map(v => Math.min(end, v + 1)), r.every(v => v >= end) ? 'Your dumbbells stop at ' + DB_MAX + ' kg, so lower for 3 seconds on every rep.' : 'Your dumbbells stop at ' + DB_MAX + ' kg, so add reps.', W, true);
+    const up = heavier(W), big = W > 0 && (up - W) / W > .2; // a big jump restarts a little under the range, a small one keeps some of the reps
+    return out([big ? lo - 2 : W > 0 && x.id !== 'wpull' ? Math.min(hi - 1, Math.max(lo, repsAt(hi, W, up) - 1)) : lo], 'You got ' + hi + ' on every set at ' + W + ' kg, so the weight goes up.' + (big ? ' Big jump, so fewer reps.' : ''), up, true);
   }
   return out(r.map(v => cap(v + 1)), 'You hit every set, so one more rep each.', W, true);
 }
@@ -406,7 +416,7 @@ function planSections(){
   <ol class="lad">${[5,4,3,2,1].map(i=>`<li class="${i===st?'cur':i<st?'ok':''}"><button data-a="step" data-n="${i}" aria-pressed="${i===st}"><b>${i}</b><span>${LADDER[i].n}<small>${LADDER[i].push}, and hold ${LADDER[i].hold}</small></span></button></li>`).join('')}</ol></section>
   <section><h2>Freestanding handstand</h2><p>Separate side skill, Wednesday and Saturday.</p><ol class="lad">${Object.entries(STAGES).map(([k,s])=>`<li class="${k===sg?'cur':k<sg?'ok':''}"><button data-a="stage" data-n="${k}" aria-pressed="${k===sg}"><b>${k}</b><span>${s.n}<small>Move on at: ${s.t}</small></span></button></li>`).join('')}</ol></section>
   <section><h2>How your goals move</h2><ul class="rules"><li><b>You hit every set:</b> one more rep each next time. At the top of the range, the weight goes up.</li><li><b>You miss a set:</b> the same goal again. Miss twice in a row and it takes a small step back.</li><li><b>You change weight part way:</b> all your sets count, so you start in between.</li><li><b>You tap Too hard:</b> same numbers next time. Twice in a row makes it about 10% easier.</li><li><b>Wall holds:</b> 2 seconds longer after you hit every set.</li><li><b>Friday pull-ups:</b> one more rep on one set, and a new max test can raise them all.</li></ul><p class="tip">These are suggestions based on coaching judgement. Your form and joints come first.</p>
-  <h3 class="stepq">Smallest step on your dumbbells</h3><div class="seg">${[1,2,2.5].map(v=>`<button data-a="dbstep" data-n="${v}" aria-pressed="${v===(+settings().dbStep||2)}">${v} kg</button>`).join('')}</div></section>
+  <p>Goals only use your dumbbell settings: ${WEIGHTS.join(', ')} kg.</p></section>
   <section class="safe"><h2>Rules that keep you training</h2><ul><li>Stop most sets with 1 to 3 good reps left.</li><li>Missed a day? Skip it and carry on. Keep a day between Monday and Friday type sessions.</li><li>Sharp or pinching pain: go back one ladder step. If it lasts over a week, see a physio.</li><li>Chest pain, faintness or unusual breathlessness: stop and get medical help.</li><li>Halve your sets for a week if two of these last several days: falling reps, sore joints, poor sleep, a resting heart rate 5 or more above normal.</li></ul></section>`;
 }
 
@@ -415,7 +425,7 @@ let ui={view:'day',...todayPos(),metric:HERO.m,open:{}};
 const stepNow=()=>+settings().step||1, stageNow=()=>settings().stage||'A';
 // Personal targets live only on this phone: settings.goals = {"week-day": {exerciseId: {lo, hi, kg}}}
 // settings.sets = {exerciseId: {n: sets more or fewer than the plan, from: first day}}
-const rawPlan=(w,d)=>{const k=key(dateOf(w,d)),s=sess(k),a=settings().sets||{};return sessionPlan(w,d,+s.step||stepNow(),s.stage||stageNow(),settings().swaps||{}).map(x=>{const q=a[x.id];return q?.n&&k>=q.from&&x.unit!=='tick'&&!(x.test&&x.sets<3)?{...x,sets:Math.max(1,Math.min(8,x.sets+q.n))}:x})};
+const rawPlan=(w,d)=>{const k=key(dateOf(w,d)),s=sess(k),a=settings().sets||{};return sessionPlan(w,d,+s.step||stepNow(),s.stage||stageNow(),settings().swaps||{}).map(x=>{const q=a[x.id];if(autoGoal&&x.kg>0)x.kg=nearest(x.kg);return q?.n&&k>=q.from&&x.unit!=='tick'&&!(x.test&&x.sets<3)?{...x,sets:Math.max(1,Math.min(8,x.sets+q.n))}:x})};
 const planAt=(w,d)=>{const g=settings().goals?.[w+'-'+d]||{},step=+sess(key(dateOf(w,d))).step||stepNow();
   return rawPlan(w,d).map(x=>{const o=g[x.id];if(!o||(o.step&&o.step!==step))return fromLog(x,w,d);const y={...x,fix:true};for(const k of['lo','hi','kg'])if(Number.isFinite(o[k]))y[k]=o[k];return y})};
 // Goals worked out from earlier sessions (see auto.js). Only reads the log, never writes to it.
@@ -432,7 +442,7 @@ function fromLog(x,w,d){
   }
   const planOf=h=>rawPlan(h.w,daysBetween('2026-12-28',h.p)%7).find(q=>q.id===x.id);
   H=H.filter(h=>!isCheck(h.w)||!planOf(h)?.test).map(h=>({...h,aim:readTarget(h.e.target),test:h.w===1&&!!planOf(h)?.test,hard:sess(h.p).feel==='Too hard'}));
-  const M=runs('pullmax')[0],pain=settings().pain,c={gap:seen?daysBetween(seen,k<at?k:at):0,pain:!!pain&&k>=pain,db:+settings().dbStep||2,max:M?Math.max(...M.sets.map(s=>s.v)):0,newMax:!!(M&&H[0]&&M.p>H[0].p)};
+  const M=runs('pullmax')[0],pain=settings().pain,c={gap:seen?daysBetween(seen,k<at?k:at):0,pain:!!pain&&k>=pain,max:M?Math.max(...M.sets.map(s=>s.v)):0,newMax:!!(M&&H[0]&&M.p>H[0].p)};
   const g=autoGoal(x,H,c),A=AUTO[x.id];return g?{...x,...g,range:x.hi&&x.hi!==x.lo&&!A.add&&!A.friday?x.lo+' to '+Math.max(x.hi,A.hi||0):''}:x;
 }
 function painNote(k){
@@ -476,7 +486,7 @@ function card(x,k){
   ${x.tip?`<p class="tip">${esc(x.tip)}</p>`:''}${last?`<p class="last">Last time, ${nice(new Date(last.k+'T12:00'))}: ${esc(fmt(last.e,x))}</p>`:''}${up}
   <div class="${tick?'blks':'sets'}">${R.map(set).join('')}</div>
   ${(x.unit==='sec'||x.work)&&R.some(r=>!r.done)?`<button class="timeit" data-a="time">${x.unit==='sec'?'Time set '+(R.findIndex(r=>!r.done)+1):x.id==='int'?(R.some(r=>r.done)?'Carry on with intervals':'Start interval timer'):'Start '+x.work/60+' minute timer'}</button>`:''}
-  ${x.goal&&x.kg>0&&R.length>1&&R[0].done&&R.some(r=>!r.done)&&+R[0].v<Math.min(x.lo,x.goal[0])?`<p class="why">Set 1 was under ${Math.min(x.lo,x.goal[0])}. Use ${lighter(+R[0].kg,AUTO[x.id].inc||+settings().dbStep||2)} kg for the rest.</p>`:''}
+  ${x.goal&&x.kg>0&&R.length>1&&R[0].done&&R.some(r=>!r.done)&&+R[0].v<Math.min(x.lo,x.goal[0])?`<p class="why">Set 1 was under ${Math.min(x.lo,x.goal[0])}. Use ${lighter(+R[0].kg)} kg for the rest.</p>`:''}
   <div class="foot">${G[x.g]?`<button class="link" data-a="guide" aria-expanded="${!!ui.open[x.id]}">${ui.open[x.id]?'Hide guide':'How to do it'}</button>`:''}${tick?'':`<button class="link" data-a="add">Add a set</button>`}${R.length>x.sets?`<button class="link" data-a="drop">Remove last set</button>`:''}</div>
   ${ui.open[x.id]?guide(x.g)+(autoGoal&&AUTO[x.id]&&!x.test?`<div class="swap"><h4>Sets each time</h4><p>Only change this if a check-in tells you to.</p><div class="seg"><button data-a="sets" data-n="-1" aria-label="One set fewer">−</button><b>${x.sets}</b><button data-a="sets" data-n="1" aria-label="One set more">+</button></div></div>`:'')+(sw&&!x.test?`<div class="swap"><h4>Swap for variety</h4><p>Change every four weeks, not every week, so you can see progress.</p>${[sw.name,...sw.alt.map(a=>a[0])].map(n=>`<button data-a="swap" data-n="${esc(n)}" aria-pressed="${n===x.name}">${esc(n)}</button>`).join('')}</div>`:''):''}</article>`;
 }
@@ -568,7 +578,7 @@ function importLog(text){
   const s=d.settings||{},c=settings(),p={};if(!c.step&&LADDER[s.step])p.step=+s.step;if(!c.stage&&STAGES[s.stage])p.stage=s.stage;
   if(obj(s.swaps)){const w={};for(const k in s.swaps)if(SWAPS[k]&&!c.swaps?.[k])w[k]=String(s.swaps[k]);if(Object.keys(w).length)p.swaps=w}
   if(obj(s.goals)){const g={};for(const k in s.goals)if(/^\d{1,2}-[0-6]$/.test(k)&&obj(s.goals[k])){g[k]={};for(const id in s.goals[k]){const q=s.goals[k][id];if(/^\w{1,20}$/.test(id)&&obj(q)){g[k][id]={};for(const f of['lo','hi','kg','step'])if(num0(q[f])!=null)g[k][id][f]=num0(q[f])}}}p.goals=g}
-  if(!c.dbStep&&[1,2,2.5].includes(s.dbStep))p.dbStep=s.dbStep;if(c.pain===undefined&&DATE.test(s.pain||''))p.pain=s.pain;
+  if(c.pain===undefined&&DATE.test(s.pain||''))p.pain=s.pain;
   if(obj(s.sets)&&!c.sets){p.sets={};for(const id in s.sets){const q=s.sets[id];if(/^\w{1,20}$/.test(id)&&obj(q)&&Math.abs(+q.n)<=4&&DATE.test(q.from||''))p.sets[id]={n:+q.n,from:q.from}}}
   if(Object.keys(p).length)save('settings/main',p);
   return`${n} ${n===1?'day':'days'} added${kept?`, ${kept} already here and left as ${kept===1?'it was':'they were'}`:''}.${p.goals?' Your personal targets are set.':''}`;
@@ -607,7 +617,7 @@ document.addEventListener('click',e=>{
     if(a==='time'){openTimer(x,R);return}
     if(a==='add')writeSet(x,R.length,{});
     if(a==='drop')writeSet(x,0,{},true);
-    if(a==='inc'||a==='dec'){const f=b.dataset.f,st=+b.dataset.st,base=r[f]??(f==='v'?r.hint:0)??0;writeSet(x,i,{[f]:Math.max(0,Math.round((base+(a==='inc'?st:-st))*100)/100)})}
+    if(a==='inc'||a==='dec'){const f=b.dataset.f,st=+b.dataset.st,base=r[f]??(f==='v'?r.hint:0)??0;writeSet(x,i,{[f]:f==='kg'&&autoGoal?(a==='inc'?heavier(base):base>WEIGHTS[0]?atMost(base-.01):0):Math.max(0,Math.round((base+(a==='inc'?st:-st))*100)/100)})}
     let said=null;if(a==='tick'){
       if(r.done){writeSet(x,i,{done:false});stopRest();said=null}
       else{const v=x.unit==='tick'?null:r.v??r.hint;if(x.unit!=='tick'&&v==null){c.querySelector(`#${x.id}-v-${i}`).focus();return}
@@ -626,7 +636,6 @@ document.addEventListener('click',e=>{
   if(a==='wk'){ui.w=Math.max(1,Math.min(12,ui.w+ +n));render()}
   if(a==='metric'){ui.metric=n;const y=scrollY;render();scrollTo(0,y)}
   if(a==='pain'){save('settings/main',{pain:n||null});render();scrollTo(0,0)}
-  if(a==='dbstep'){save('settings/main',{dbStep:+n});const y=scrollY;render();scrollTo(0,y)}
   if(a==='step'||a==='stage'){const v=a==='step'?+n:n,t=todayPos(),k=key(dateOf(t.w,t.d)),s=sess(k),used=['ladder','ladderF','hs'].some(q=>doneSets(s.entries?.[q]).length);save('settings/main',{[a]:v});if(s[a]&&!used)save('sessions/'+k,{[a]:v});const y=scrollY;render();scrollTo(0,y)}
   if(a==='feel'){const s=sess(cur());save('sessions/'+cur(),{date:cur(),week:ui.w,day:ui.d,feel:s.feel===n?null:n});b.parentElement.querySelectorAll('button').forEach(q=>q.setAttribute('aria-pressed',q===b&&s.feel!==n))}
   if(a==='finish'){save('sessions/'+cur(),{date:cur(),week:ui.w,day:ui.d,step:sess(cur()).step||stepNow(),stage:sess(cur()).stage||stageNow(),finished:!sess(cur()).finished});stopRest();const y=scrollY;render();scrollTo(0,y)}

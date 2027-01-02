@@ -88,19 +88,26 @@ function mainPlan(w, d, step, stage, swaps) {
       E('side','Side plank','side',n(2),20,40,'sec',null,30,'Seconds each side.')]; }
   if (d===5) return [practice,
       Object.assign(E('easy','Easy cardio, 20 minutes','cardio',1,0,0,'tick',null,0,'A pace where you can talk in full sentences.'),{work:1200}),
-      E('kneel','Kneeling shoulder stretch','kneel',n(2),45,45,'sec',null,15),
-      E('tspine','Upper back extension','tspine',n(2),8,8,'reps',null,15),
-      E('hang','Relaxed bar hang','hang',n(2),30,30,'sec',null,30),
+      ...(w===2||chk ? [E('toes','Toe reach test','toes',1,0,0,'cm',null,0,'Fingertips to floor with straight knees, 0 when you touch. Do it after your stretches every time.',true)] : []),
       ...(first||chk ? [E('reach','Overhead reach test','reach',1,0,0,'cm',null,0,'Back flat on a wall. Gap from thumbs to wall, 0 when they touch.',true),
         E('photo','Shoulder photo','photo',1,0,0,'tick',null,0,'Same light, same pose. Keep it on your phone.',true)] : [])];
   return [];
 }
 
+// Stretches after training, on top of the session time. Fixed times, and skipping one never makes a session incomplete.
+// Each entry: id, name, guide, sets, seconds or reps, unit, both sides
+const KN=['kneel','Kneeling shoulder stretch','kneel'], TS=['tspine','Upper back extension','tspine'], HF=['hipf','Half-kneeling hip stretch','hipf'], HM=['hams','Lying hamstring stretch','hams'], CF=['calfs','Wall calf stretch','calfs'];
+const UPPER = {mins:7, list:[[...KN,2,60,'sec'],['door','Doorway chest stretch','door',2,45,'sec'],[...TS,1,8,'reps'],['wristf','Wrist stretch, fingers forward','wristf',1,45,'sec'],['wristb','Wrist stretch, fingers back','wristb',1,45,'sec']]};
+const LOWER = {mins:8, list:[[...HF,2,45,'sec',1],[...HM,1,60,'sec',1],[...CF,1,45,'sec',1],['ankle','Knee-to-wall ankle rock','ankle',1,10,'reps',1]]};
+const STRETCH = {0:UPPER, 1:LOWER, 2:UPPER, 3:LOWER, 4:UPPER, 5:{mins:13, list:[[...KN,2,60,'sec'],[...TS,2,8,'reps'],['hang','Relaxed bar hang','hang',2,30,'sec'],[...HF,1,60,'sec',1],[...HM,1,60,'sec',1],[...CF,1,45,'sec',1],['deep','Deep squat hold','deep',1,60,'sec']]}};
+const stretches = (w,d) => w===1&&d<5||!STRETCH[d] ? [] : STRETCH[d].list.map(([id,name,g,sets,lo,unit,both]) => ({id,name,g,sets,lo,hi:lo,unit,kg:null,rest:15,tip:both?(unit==='sec'?'Seconds each side. The timer does both sides.':'Reps each side.'):'',optional:true,stretch:true,both:!!both,fix:true}));
+
 // Optional easy walk on top of the session time. optional: skipping it never makes a session incomplete.
 function sessionPlan(w, d, step, stage, swaps) {
   const main = mainPlan(w, d, step, stage, swaps);
-  if (d > 4) return main; // Monday to Friday, Saturday has its own easy cardio
+  const block = stretches(w, d);
+  if (d > 4) return [...main.filter(x => !x.test), ...block, ...main.filter(x => x.test)]; // Monday to Friday, Saturday has its own easy cardio
   const test = main.some(x => x.id === 'run12');
   return [{id:'walk', name:'Easy walk, 12 minutes', g:'walk', sets:1, lo:0, hi:0, unit:'tick', kg:null, rest:0, work:720, optional:true,
-    tip: test ? 'Just an easy walk. This is not the 12-minute distance test, that comes after the warm-up.' : 'Chatty pace, then the normal warm-up. Short on time? Skip this first.'}, ...main];
+    tip: test ? 'Just an easy walk. This is not the 12-minute distance test, that comes after the warm-up.' : 'Chatty pace, then the normal warm-up. Short on time? Skip this first.'}, ...main, ...block];
 }

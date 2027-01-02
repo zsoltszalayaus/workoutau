@@ -144,6 +144,8 @@ function figure(p,o={}){
   if(o.wall)back+=`<rect class="prop" x="${o.wall}" y="-14" width="${116-o.wall}" height="116"/>`;
   if(o.box)back+=`<rect class="prop" x="${o.box[0]}" y="${o.box[1]}" width="${o.box[2]}" height="${102-o.box[1]}"/>`;
   if(o.pad)back+=`<rect class="pad" x="${o.pad[0]}" y="${o.pad[1]}" width="${o.pad[2]}" height="${102-o.pad[1]}" rx="1"/>`;
+  if(o.posts)back+=o.posts.map(x=>`<rect class="prop" x="${x}" y="-6" width="5" height="108"/>`).join('');
+  if(o.rope)w+=`<path class="rail" d="${L(...o.rope)}"/>`;
   if(o.roll)back+=`<circle class="pad" cx="${o.roll[0]}" cy="${o.roll[1]}" r="6"/>`;
   if(o.bar!=null)w+=`<circle class="barr" cx="56" cy="${o.bar}" r="4"/>`;
   if(o.rail)back+=`<path class="rail" d="M14 ${o.rail+3}H96"/>`;
@@ -284,7 +286,7 @@ function painNote(k){
   return `<div class="note pain"><p><b>Sharp pain noted ${nice(new Date(p+'T12:00'))}.</b> Wrist and shoulder goals are frozen. Skip anything that hurts, and go one ladder step easier.${n>7?' It has been over a week, so see a physio.':' If it lasts over a week, see a physio.'}</p><button data-a="pain" data-n="">The pain is gone</button></div>`;
 }
 const unitName={reps:'reps',sec:'sec',km:'km',cm:'cm',tick:''};
-const target=x=>x.optional?'+'+x.work/60+' min':x.unit==='tick'?(x.sets>1?x.sets+' blocks':''):x.unit==='km'?'12 minutes':x.unit==='cm'?(x.sets>1?x.sets+' tries':''):x.goal?(x.goal.every(v=>v===x.goal[0])?x.sets+' x '+x.goal[0]:x.goal.join(', '))+' '+unitName[x.unit]+(x.kg!=null?' at '+x.kg+' kg':''):`${x.sets} x ${x.test&&!x.hi?'max':x.hi&&x.hi!==x.lo?x.lo+' to '+x.hi:x.lo} ${unitName[x.unit]}`;
+const target=x=>x.optional&&x.work?'+'+x.work/60+' min':x.unit==='tick'?(x.sets>1?x.sets+' blocks':''):x.unit==='km'?'12 minutes':x.unit==='cm'?(x.sets>1?x.sets+' tries':''):x.goal?(x.goal.every(v=>v===x.goal[0])?x.sets+' x '+x.goal[0]:x.goal.join(', '))+' '+unitName[x.unit]+(x.kg!=null?' at '+x.kg+' kg':''):`${x.sets} x ${x.test&&!x.hi?'max':x.hi&&x.hi!==x.lo?x.lo+' to '+x.hi:x.lo} ${unitName[x.unit]}`;
 const past=k=>Object.keys(all).filter(p=>p.startsWith('sessions/')&&p.slice(9)<k).map(p=>p.slice(9)).sort().reverse();
 const doneSets=e=>(e?.sets||[]).filter(s=>s&&s.done);
 function lastTime(x,k){for(const p of past(k)){const e=sess(p).entries?.[x.id];if(e&&e.name===x.name&&doneSets(e).length)return{k:p,e}}return null}
@@ -315,7 +317,7 @@ function card(x,k){
   const set=(r,i)=>tick?`<button class="blk" data-a="tick" data-i="${i}" aria-pressed="${r.done}">${x.sets>1?i+1:r.done?'Done':'Mark done'}</button>`:
    `<div class="set${r.done?' on':''}"><span class="n">${i+1}</span>${x.kg!=null?num('kg',i,r.kg,'',1,'kg'):''}${num('v',i,r.v,r.hint,x.unit==='km'?.1:x.unit==='sec'?5:1,unitName[x.unit])}<button class="chk" data-a="tick" data-i="${i}" aria-pressed="${r.done}" aria-label="Set ${i+1} done"><svg viewBox="0 0 24 24"><path d="M5 13l5 5L19 7"/></svg></button></div>`;
   const num=(f,i,v,h,st,u)=>`<span class="num"><button data-a="dec" data-f="${f}" data-i="${i}" data-st="${st}" aria-label="Less ${u}">−</button><label><input id="${x.id}-${f}-${i}" data-f="${f}" data-i="${i}" inputmode="decimal" autocomplete="off" value="${esc(v??'')}" placeholder="${esc(h??'')}" aria-label="${u}, set ${i+1}"><i>${u}</i></label><button data-a="inc" data-f="${f}" data-i="${i}" data-st="${st}" aria-label="More ${u}">+</button></span>`;
-  return `<article class="ex${all_?' done':''}" data-id="${x.id}"><header><h3>${esc(x.name)}</h3>${x.test?'<b class="test">Test</b>':x.optional?'<b class="opt">Optional</b>':''}</header>
+  return `<article class="ex${all_?' done':''}" data-id="${x.id}"><header><h3>${esc(x.name)}</h3>${x.test?'<b class="test">Test</b>':x.optional&&!x.stretch?'<b class="opt">Optional</b>':''}</header>
   <p class="goal"><b>${target(x)}</b>${x.rest?`<span>Rest ${x.rest>=60?(x.rest/60)+' min':x.rest+' sec'}</span>`:noRest(x)}${x.range?`<span>Range ${x.range}</span>`:''}</p>
   ${x.tip?`<p class="tip">${esc(x.tip)}</p>`:''}${last?`<p class="last">Last time, ${nice(new Date(last.k+'T12:00'))}: ${esc(fmt(last.e,x))}</p>`:''}${up}
   <div class="${tick?'blks':'sets'}">${R.map(set).join('')}</div>
@@ -327,14 +329,19 @@ function card(x,k){
 // "No rest" label for an exercise that alternates with the next one
 function noRest(x){if(!WORDS.pairs||x.unit==='tick'||x.optional)return'';const P=rawPlan(ui.w,ui.d),n=P[P.findIndex(q=>q.id===x.id)+1];return n&&n.unit!=='tick'&&P.length>1&&x.sets>1?`<span>No rest, then ${esc(n.name[0].toLowerCase()+n.name.slice(1))}</span>`:''}
 const EASE=['Easy','About right','Too hard'];
+// Heading above the stretches, and above the tests that follow them
+function group(x,prev,d){
+  if(x.stretch&&!prev?.stretch)return`<section class="grp"><h2>Stretch, ${STRETCH[d].mins} minutes</h2><p>${d<5?'On top of the session. ':''}Skipping one does not count against you. Ease in, and stop at sharp pain.</p></section>`;
+  return prev?.stretch&&!x.stretch?'<section class="grp"><h2>Tests</h2></section>':'';
+}
 function dayView(){
   const {w,d}=ui,k=key(dateOf(w,d)),s=sess(k),P=planAt(w,d),t=todayPos();
   const note=w<=2?WORDS.light:isCheck(w)?WORDS.check:'';
-  return `<section class="hero"><div class="wrap"><p class="when">Week ${w} of 12, ${DAYNAMES[d]} ${nice(dateOf(w,d))}</p><h1>${dayTitle(w,d)}</h1><p class="min">${MINS[d]?dayMins(w,d)+' minutes'+(P.some(x=>x.optional)?', plus a 12-minute walk':''):WORDS.rest[0]}</p><div class="man">${figure(...HERO.fig)}</div>
+  return `<section class="hero"><div class="wrap"><p class="when">Week ${w} of 12, ${DAYNAMES[d]} ${nice(dateOf(w,d))}</p><h1>${dayTitle(w,d)}</h1><p class="min">${MINS[d]?dayMins(w,d)+' minutes'+(P.some(x=>x.optional&&!x.stretch)?', plus a 12-minute walk'+(P.some(x=>x.stretch)?' and '+STRETCH[d].mins+' minutes of stretching':''):''):WORDS.rest[0]}</p><div class="man">${figure(...HERO.fig)}</div>
   ${P.length?`<div class="bar" id="bar"><i style="width:${pct(w,d)*100}%"></i></div>`:''}</div></section>
   <div class="strip"><div class="wrap"><button data-a="wk" data-n="-1" ${w===1?'disabled':''} aria-label="Previous week">‹</button><div class="days">${DAYS.map((n,i)=>`<button data-a="go" data-w="${w}" data-d="${i}" class="${i===d?'cur':''}${isDone(w,i)&&i<6?' ok':''}${t.w===w&&t.d===i?' today':''}" ${i===d?'aria-current="date"':''}><span>${n}</span><b>${dateOf(w,i).getDate()}</b></button>`).join('')}</div><button data-a="wk" data-n="1" ${w===12?'disabled':''} aria-label="Next week">›</button></div></div>
   <div class="wrap main">${painNote(k)}${autoGoal&&P.length&&k>key(new Date())?'<p class="note">Still to come. These goals move as you log the days before it.</p>':''}${note?`<p class="note">${note}</p>`:''}${isCheck(w)&&d===6?'<p class="up">Check-in week done. ${WORDS.send}</p>':''}
-  ${P.length?`<p class="howto">${WORDS.howto||'The grey number is your goal, or what you did last time. Tick to accept it, or type what you really did first.'}</p>`+P.map(x=>card(x,k)).join('')+
+  ${P.length?`<p class="howto">${WORDS.howto||'The grey number is your goal, or what you did last time. Tick to accept it, or type what you really did first.'}</p>`+P.map((x,i)=>group(x,P[i-1],d)+card(x,k)).join('')+
   `<section class="fin"><h2>How was it?</h2><div class="seg">${EASE.map(e=>`<button data-a="feel" data-n="${e}" aria-pressed="${s.feel===e}">${e}</button>`).join('')}</div>${autoGoal?`<button class="painb" data-a="pain" data-n="${k}" ${settings().pain?'hidden':''}>I felt sharp or pinching pain</button>`:''}<label for="note">Notes</label><textarea id="note" rows="3" placeholder="Machine used, pain, wins">${esc(s.note||'')}</textarea><button class="big" data-a="finish" aria-pressed="${!!s.finished}">${s.finished?'Session finished. Tap to reopen':'Finish session'}</button></section>`
   :`<section class="fin"><h2>Nothing to tick today</h2><p>${WORDS.rest[1]}</p><button class="big" data-a="go" data-w="${Math.min(12,w+1)}" data-d="0">See next Monday</button></section>`}</div>`;
 }
@@ -385,7 +392,7 @@ function render(){
   $('#app').innerHTML=ui.view==='day'?dayView():ui.view==='progress'?progressView():planView();
   document.querySelectorAll('nav [data-a=view]').forEach(b=>b.setAttribute('aria-current',b.dataset.v===ui.view?'page':'false'));
   if(ui.view==='progress')chart();
-  if(ui.view==='day'&&pct(ui.w,ui.d)>0&&!sess(cur()).finished){const x=rest.on&&rest.next?rest.next.x:planAt(ui.w,ui.d).find(q=>!q.optional&&todo(q)>=0);if(x)markNext({x})}
+  if(ui.view==='day'&&pct(ui.w,ui.d)>0&&!sess(cur()).finished){const x=rest.on&&rest.next?rest.next.x:planAt(ui.w,ui.d).find(q=>(!q.optional||q.stretch)&&todo(q)>=0);if(x)markNext({x})}
 }
 // ---------- moving the log: copy, share, back up, restore ----------
 const OLD='workout'===APP.split('.')[0]&&APP.endsWith('.handstand')?'workout':APP;
@@ -497,7 +504,7 @@ function after(x){
   const pick=C.map((q,n)=>({x:q,i:todo(q),n})).filter(q=>q.i>=0).sort((p,q)=>p.i-q.i||p.n-q.n)[0];
   if(pick){const last=C[C.length-1].rest;return{...pick,rest:pick.x.id===x.id||pick.n<c?x.rest||(C.length>1?last:0):x.rest}}
   const nx=P.slice(P.indexOf(C[C.length-1])+1).find(q=>todo(q)>=0);if(!nx)return null;
-  return{x:nx,i:todo(nx),fresh:true,rest:x.unit==='tick'?0:!x.rest?(WORDS.between||45):x.rest>=30&&WORDS.between?Math.max(x.rest>=90?WORDS.betweenHard:WORDS.between,x.rest):x.rest};
+  return{x:nx,i:todo(nx),fresh:true,rest:x.unit==='tick'||nx.stretch&&!x.stretch||x.stretch&&!nx.stretch?0:!x.rest?(WORDS.between||45):x.rest>=30&&WORDS.between?Math.max(x.rest>=90?WORDS.betweenHard:WORDS.between,x.rest):x.rest};
 }
 function nextText(n){
   const x=n.x,r=rows(x,cur())[n.i],what=x.unit==='tick'?'':x.test&&!x.hi?'Test':r.hint==null?'':r.hint+' '+unitName[x.unit]+(r.kg!=null?' at '+r.kg+' kg':'');
@@ -531,8 +538,9 @@ const clock=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 const elapsed=()=>T.base+(T.t0?(Date.now()-T.t0)/1000:0);
 function openTimer(x,R){
   stopRest();const i=R.findIndex(r=>!r.done),pre=LS.get(APP+'.pre')||10;
-  T={x,i,pre,hold:x.unit==='sec',goal:x.unit==='sec'?(x.goal?.[i]||x.hi||x.lo):0,base:0,t0:Date.now(),beeps:[],id:setInterval(drawTimer,200),ticked:0,open:true};
-  if(!T.hold){T.ph=[];const todo=x.id==='int'?R.map((r,j)=>j).filter(j=>!R[j].done):[i];todo.forEach((j,q)=>{T.ph.push({n:x.id==='int'?WORDS.hard+', block '+(j+1)+' of '+R.length:x.name,s:x.work,j});if(x.ease&&q<todo.length-1)T.ph.push({n:WORDS.easy,s:x.ease,easy:1})})}
+  T={x,i,pre,hold:x.unit==='sec'&&!x.stretch,goal:x.unit==='sec'?(x.goal?.[i]||x.hi||x.lo):0,base:0,t0:Date.now(),beeps:[],id:setInterval(drawTimer,200),ticked:0,open:true};
+  if(x.stretch)T.ph=x.both?[{n:'First side',s:x.lo},{n:'Change sides',s:10,easy:1},{n:'Second side',s:x.lo}]:[{n:x.name,s:x.lo}];
+  else if(!T.hold){T.ph=[];const todo=x.id==='int'?R.map((r,j)=>j).filter(j=>!R[j].done):[i];todo.forEach((j,q)=>{T.ph.push({n:x.id==='int'?WORDS.hard+', block '+(j+1)+' of '+R.length:x.name,s:x.work,j});if(x.ease&&q<todo.length-1)T.ph.push({n:WORDS.easy,s:x.ease,easy:1})})}
   $('#timer').hidden=false;document.body.style.overflow='hidden';wakeAudio().then(book);
   try{navigator.wakeLock?.request('screen').then(l=>{T?T.lock=l:l.release()}).catch(()=>{})}catch{}
   drawTimer();$('#timer [data-a=tstop]')?.focus();
@@ -555,7 +563,7 @@ function drawTimer(){
   if(T.hold){paint('work',T.x.name,String(Math.floor(e)),e>=T.goal?'Goal reached. Tap when you are down.':'Goal '+(!T.x.goal&&T.x.hi&&T.x.hi!==T.x.lo?T.x.lo+' to '+T.x.hi:T.goal)+' sec','<button class="go" data-a="tstop">Stop</button>');return}
   let t=0,q=0;while(q<T.ph.length&&e>=t+T.ph[q].s){t+=T.ph[q].s;q++}
   while(T.ticked<q){const h=T.ph[T.ticked++];if(!h.easy&&T.x.unit==='tick'){writeSet(T.x,h.j,{done:true});redraw(T.x.id)}}
-  if(q>=T.ph.length){const x=T.x;try{navigator.vibrate?.([300,100,300])}catch{}clearInterval(T.id);const late=T;T.id=0;setTimeout(()=>{if(T===late)closeTimer();if(x.unit==='km')document.getElementById(x.id+'-v-0')?.focus();else advance(x)},1600);paint('res',x.name,'Done',x.unit==='km'?'Now enter your distance.':'','');return}
+  if(q>=T.ph.length){const x=T.x;if(x.stretch){writeSet(x,T.i,{v:x.lo,done:true});redraw(x.id)}try{navigator.vibrate?.([300,100,300])}catch{}clearInterval(T.id);const late=T;T.id=0;setTimeout(()=>{if(T===late)closeTimer();if(x.unit==='km')document.getElementById(x.id+'-v-0')?.focus();else advance(x)},1600);paint('res',x.name,'Done',x.unit==='km'?'Now enter your distance.':'','');return}
   const h=T.ph[q],nx=T.ph[q+1];paint(h.easy?'ease':'work',h.n,clock(Math.ceil(t+h.s-e)),nx?'Next: '+nx.n.toLowerCase():'',`<button class="go" data-a="tpause">${T.t0?'Pause':'Resume'}</button><button data-a="tclose">End</button>`);
 }
 function timerTap(a,n){

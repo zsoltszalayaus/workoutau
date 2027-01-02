@@ -1,9 +1,10 @@
 // What is special to this plan on the Workout, Progress and Plan tabs.
-const dayTitle=(w,d)=>w===1&&d===0?'Push strength':TITLES[d], dayMins=(w,d)=>w===1&&d===0?40:d===4&&w>2?50:MINS[d];
+const dayTitle=(w,d)=>w===1&&d===0?'Push strength':TITLES[d], dayMins=(w,d)=>w===1&&d===0||d===5?40:d===4&&w>2?50:MINS[d];
 const HERO={fig:[{...HS,hip:[80,43],ft:[90,1],toe:[94,-6],ft2:[52,34],kb2:-1},{air:1}],m:'hold',goal:45,title:h=>`Best wall hold: ${h} sec`,aim:'Week 12 target: 45 to 60 sec',won:'Week 12 target reached'};
 const WORDS={pairs:true,between:90,betweenHard:120,howto:'The grey numbers are your goals, worked out from your last results. Type what you really did, then tick, or the next goals will be wrong.',rest:['Recover, you grow today','Sleep, walk if you like, and eat enough protein.'],light:'Weeks 1 and 2 use one set less, so your wrists and tendons can catch up.',check:'Check-in week. Tests replace the main sets.',
   send:'Open Plan and tap Copy my log, then paste it into your Claude project.',log:'Copy your log and paste it into your Claude project before each check-in, and now and then as a backup.',copied:'Copied. Paste it into your Claude project.',
   week:'Out of 6 each week. Five or more in most weeks is what makes the plan work.',hard:'Hard',easy:'Easy',videos:true,logName:'Workout log'};
+const low=e=>{const v=doneSets(e).filter(q=>q.v!=null).map(q=>+q.v);return v.length?Math.min(...v):null};
 const METRICS={
   hold:{n:'Wall hold',u:'sec',t:'Longest wall handstand',f:s=>best(s.entries?.hold),goal:{4:20,8:35,12:45}},
   pullmax:{n:'Max pull-ups',u:'reps',t:'Strict pull-ups in one set',f:s=>best(s.entries?.pullmax),goal:{4:16,8:17,12:18}},
@@ -13,7 +14,8 @@ const METRICS={
   run12:{n:'12 minutes',u:'km',t:'Distance in the 12-minute test',f:s=>best(s.entries?.run12)},
   split:{n:'Split squat',u:'reps',t:'Split squat, best set per leg',f:s=>best(s.entries?.split)},
   hollow:{n:'Hollow hold',u:'sec',t:'Hollow body hold',f:s=>best(s.entries?.hollow),goal:{4:30,8:45,12:60}},
-  jump:{n:'Jump',u:'cm',t:'Jump height',f:s=>best(s.entries?.jump)}
+  jump:{n:'Jump',u:'cm',t:'Jump height',f:s=>best(s.entries?.jump)},
+  toes:{n:'Toe reach',u:'cm',t:'Fingertips to floor, smaller is better',f:s=>low(s.entries?.toes)}
 };
 function testRows(){
   const ho=M=>TESTWEEKS.map(w=>inWeek(w,METRICS[M].f)),plus=(b,a)=>b==null?'+'+a:String(Math.round((b+a)*10)/10);
@@ -21,12 +23,13 @@ function testRows(){
   return[kg,TESTWEEKS.map(w=>inWeek(w,s=>{const v=doneSets(s.entries?.[id]).filter(q=>+q.kg===kg).map(q=>+q.v);return v.length?Math.max(...v):null}))]};
   const [kg,pr]=atW1('press'),[skg,sp]=atW1('split');
   const r=TESTWEEKS.map(w=>{const v=sessions().filter(k=>weekOf(k)===w).map(k=>best(sess(k).entries?.reach,q=>-q.v)).filter(v=>v!=null);return v.length?-Math.max(...v):null});
+  const toes=TESTWEEKS.map(w=>{const v=(w===1?[1,2]:[w]).map(q=>inWeek(q,s=>{const x=low(s.entries?.toes);return x==null?null:-x})).find(q=>q!=null);return v==null?null:-v||0});
   const st=TESTWEEKS.map(w=>inWeek(w,s=>s.step?+s.step-1:null)),j=ho('jump'),ph=TESTWEEKS.map(w=>inWeek(w,s=>doneSets(s.entries?.photo).length?1:null)).map(v=>v?'Taken':null);
   return[['Wall handstand hold, sec',ho('hold'),['','20 to 25','35','45 to 60'],''],['Floor pike push-ups, best set',TESTWEEKS.map(w=>inWeek(w,s=>s.entries?.ladder?.name===LADDER[1].n?best(s.entries.ladder):null)),['','8','10 or more','On step 2 or 3'],''],['Ladder step passed',st,['','None yet','1','2'],''],
   ['Overhead press reps'+(kg?' at '+kg+' kg':' at week 1 weight'),pr,['',plus(pr[0],2),plus(pr[0],4),plus(pr[0],6)],''],['Strict pull-ups',ho('pullmax'),['','16','17 to 18','18 to 20'],''],
   ['Distance in 12 minutes, km',ho('run12'),['','Further','Further','Further'],''],['Jump height, cm',j,['',plus(j[0],1),j[0]==null?'+2 to 3':plus(j[0],2)+' to '+plus(j[0],3),j[0]==null?'+3 to 5':plus(j[0],3)+' to '+plus(j[0],5)],''],
   ['Split squat reps per leg'+(skg?' at '+skg+' kg':' at week 1 weight'),sp,['',plus(sp[0],2),plus(sp[0],4),plus(sp[0],6)],''],['Hollow body hold, sec',ho('hollow'),['','30','45','60'],''],
-  ['Thumbs to wall, cm gap',r,['','Closer','0','0, elbows straight'],''],['Shoulder photo',ph,['','Too early','Slight change','Visible change'],'']];
+  ['Thumbs to wall, cm gap',r,['','Closer','0','0, elbows straight'],''],['Fingertips to floor, cm gap',toes,['Saturday 9 Jan','Closer','Closer','Closer, or 0'],''],['Shoulder photo',ph,['','Too early','Slight change','Visible change'],'']];
 }
 function passes(step){
   const L=LADDER[step],S=sessions().map(sess).filter(s=>{const e=s.entries||{};return(e.ladder?.name===L.n&&doneSets(e.ladder).length)||(e.ladderF?.name===L.n&&doneSets(e.ladderF).length)});

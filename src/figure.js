@@ -8,6 +8,8 @@ function figure(p,o={}){
   if(o.wall)back+=`<rect class="prop" x="${o.wall}" y="-14" width="${116-o.wall}" height="116"/>`;
   if(o.box)back+=`<rect class="prop" x="${o.box[0]}" y="${o.box[1]}" width="${o.box[2]}" height="${102-o.box[1]}"/>`;
   if(o.pad)back+=`<rect class="pad" x="${o.pad[0]}" y="${o.pad[1]}" width="${o.pad[2]}" height="${102-o.pad[1]}" rx="1"/>`;
+  if(o.posts)back+=o.posts.map(x=>`<rect class="prop" x="${x}" y="-6" width="5" height="108"/>`).join('');
+  if(o.rope)w+=`<path class="rail" d="${L(...o.rope)}"/>`;
   if(o.roll)back+=`<circle class="pad" cx="${o.roll[0]}" cy="${o.roll[1]}" r="6"/>`;
   if(o.bar!=null)w+=`<circle class="barr" cx="56" cy="${o.bar}" r="4"/>`;
   if(o.rail)back+=`<path class="rail" d="M14 ${o.rail+3}H96"/>`;

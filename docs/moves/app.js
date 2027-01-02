@@ -316,7 +316,7 @@ function card(x,k){
    `<div class="set${r.done?' on':''}"><span class="n">${i+1}</span>${x.kg!=null?num('kg',i,r.kg,'',1,'kg'):''}${num('v',i,r.v,r.hint,x.unit==='km'?.1:x.unit==='sec'?5:1,unitName[x.unit])}<button class="chk" data-a="tick" data-i="${i}" aria-pressed="${r.done}" aria-label="Set ${i+1} done"><svg viewBox="0 0 24 24"><path d="M5 13l5 5L19 7"/></svg></button></div>`;
   const num=(f,i,v,h,st,u)=>`<span class="num"><button data-a="dec" data-f="${f}" data-i="${i}" data-st="${st}" aria-label="Less ${u}">−</button><label><input id="${x.id}-${f}-${i}" data-f="${f}" data-i="${i}" inputmode="decimal" autocomplete="off" value="${esc(v??'')}" placeholder="${esc(h??'')}" aria-label="${u}, set ${i+1}"><i>${u}</i></label><button data-a="inc" data-f="${f}" data-i="${i}" data-st="${st}" aria-label="More ${u}">+</button></span>`;
   return `<article class="ex${all_?' done':''}" data-id="${x.id}"><header><h3>${esc(x.name)}</h3>${x.test?'<b class="test">Test</b>':x.optional?'<b class="opt">Optional</b>':''}</header>
-  <p class="goal"><b>${target(x)}</b>${x.rest?`<span>Rest ${x.rest>=60?(x.rest/60)+' min':x.rest+' sec'}</span>`:''}${x.range?`<span>Range ${x.range}</span>`:''}</p>
+  <p class="goal"><b>${target(x)}</b>${x.rest?`<span>Rest ${x.rest>=60?(x.rest/60)+' min':x.rest+' sec'}</span>`:noRest(x)}${x.range?`<span>Range ${x.range}</span>`:''}</p>
   ${x.tip?`<p class="tip">${esc(x.tip)}</p>`:''}${last?`<p class="last">Last time, ${nice(new Date(last.k+'T12:00'))}: ${esc(fmt(last.e,x))}</p>`:''}${up}
   <div class="${tick?'blks':'sets'}">${R.map(set).join('')}</div>
   ${(x.unit==='sec'||x.work)&&R.some(r=>!r.done)?`<button class="timeit" data-a="time">${x.unit==='sec'?'Time set '+(R.findIndex(r=>!r.done)+1):x.id==='int'?(R.some(r=>r.done)?'Carry on with intervals':'Start interval timer'):'Start '+x.work/60+' minute timer'}</button>`:''}
@@ -324,6 +324,8 @@ function card(x,k){
   <div class="foot">${G[x.g]?`<button class="link" data-a="guide" aria-expanded="${!!ui.open[x.id]}">${ui.open[x.id]?'Hide guide':'How to do it'}</button>`:''}${tick?'':`<button class="link" data-a="add">Add a set</button>`}${R.length>x.sets?`<button class="link" data-a="drop">Remove last set</button>`:''}</div>
   ${ui.open[x.id]?guide(x.g)+(autoGoal&&AUTO[x.id]&&!x.test?`<div class="swap"><h4>Sets each time</h4><p>Only change this if a check-in tells you to.</p><div class="seg"><button data-a="sets" data-n="-1" aria-label="One set fewer">−</button><b>${x.sets}</b><button data-a="sets" data-n="1" aria-label="One set more">+</button></div></div>`:'')+(sw&&!x.test?`<div class="swap"><h4>Swap for variety</h4><p>Change every four weeks, not every week, so you can see progress.</p>${[sw.name,...sw.alt.map(a=>a[0])].map(n=>`<button data-a="swap" data-n="${esc(n)}" aria-pressed="${n===x.name}">${esc(n)}</button>`).join('')}</div>`:''):''}</article>`;
 }
+// "No rest" label for an exercise that alternates with the next one
+function noRest(x){if(!WORDS.pairs||x.unit==='tick'||x.optional)return'';const P=rawPlan(ui.w,ui.d),n=P[P.findIndex(q=>q.id===x.id)+1];return n&&n.unit!=='tick'&&P.length>1&&x.sets>1?`<span>No rest, then ${esc(n.name[0].toLowerCase()+n.name.slice(1))}</span>`:''}
 const EASE=['Easy','About right','Too hard'];
 function dayView(){
   const {w,d}=ui,k=key(dateOf(w,d)),s=sess(k),P=planAt(w,d),t=todayPos();
@@ -383,6 +385,7 @@ function render(){
   $('#app').innerHTML=ui.view==='day'?dayView():ui.view==='progress'?progressView():planView();
   document.querySelectorAll('nav [data-a=view]').forEach(b=>b.setAttribute('aria-current',b.dataset.v===ui.view?'page':'false'));
   if(ui.view==='progress')chart();
+  if(ui.view==='day'&&pct(ui.w,ui.d)>0&&!sess(cur()).finished){const x=rest.on&&rest.next?rest.next.x:planAt(ui.w,ui.d).find(q=>!q.optional&&todo(q)>=0);if(x)markNext({x})}
 }
 // ---------- moving the log: copy, share, back up, restore ----------
 const OLD='workout'===APP.split('.')[0]&&APP.endsWith('.handstand')?'workout':APP;
@@ -431,7 +434,7 @@ function writeSet(x,i,ch,drop){
   if(!s.step)patch.step=stepNow();if(!s.stage)patch.stage=stageNow();
   save('sessions/'+k,patch);
 }
-function redraw(id){const x=planAt(ui.w,ui.d).find(q=>q.id===id),el=document.querySelector(`.ex[data-id="${id}"]`);if(x&&el)el.outerHTML=card(x,cur());const b=$('#bar i');if(b)b.style.width=pct(ui.w,ui.d)*100+'%'}
+function redraw(id){const x=planAt(ui.w,ui.d).find(q=>q.id===id),el=document.querySelector(`.ex[data-id="${id}"]`);if(x&&el){const now=el.classList.contains('now');el.outerHTML=card(x,cur());if(now)document.querySelector(`.ex[data-id="${id}"]`).classList.add('now')}const b=$('#bar i');if(b)b.style.width=pct(ui.w,ui.d)*100+'%'}
 const val=t=>{const n=parseFloat(String(t).replace(',','.'));return Number.isFinite(n)&&n>=0?n:null};
 document.addEventListener('input',e=>{
   const t=e.target;if(t.id==='note'){save('sessions/'+cur(),{date:cur(),week:ui.w,day:ui.d,note:t.value});return}
@@ -449,12 +452,12 @@ document.addEventListener('click',e=>{
     if(a==='add')writeSet(x,R.length,{});
     if(a==='drop')writeSet(x,0,{},true);
     if(a==='inc'||a==='dec'){const f=b.dataset.f,st=+b.dataset.st,base=r[f]??(f==='v'?r.hint:0)??0;writeSet(x,i,{[f]:Math.max(0,Math.round((base+(a==='inc'?st:-st))*100)/100)})}
-    if(a==='tick'){
-      if(r.done){writeSet(x,i,{done:false});stopRest()}
+    let said=null;if(a==='tick'){
+      if(r.done){writeSet(x,i,{done:false});stopRest();said=null}
       else{const v=x.unit==='tick'?null:r.v??r.hint;if(x.unit!=='tick'&&v==null){c.querySelector(`#${x.id}-v-${i}`).focus();return}
-        writeSet(x,i,{done:true,...(x.unit==='tick'?{}:{v}),...(x.kg!=null?{kg:r.kg}:{})});if(x.rest)startRest(x.rest,x.name)}
+        writeSet(x,i,{done:true,...(x.unit==='tick'?{}:{v}),...(x.kg!=null?{kg:r.kg}:{})});said=x}
     }
-    redraw(x.id);const f=b.dataset.f,sel=`.ex[data-id="${x.id}"] [data-a="${a}"]`+(b.dataset.i!=null?`[data-i="${i}"]`:'')+(f?`[data-f="${f}"]`:'');document.querySelector(sel)?.focus({preventScroll:true});return;
+    redraw(x.id);const f=b.dataset.f,sel=`.ex[data-id="${x.id}"] [data-a="${a}"]`+(b.dataset.i!=null?`[data-i="${i}"]`:'')+(f?`[data-f="${f}"]`:'');document.querySelector(sel)?.focus({preventScroll:true});if(said)advance(said);return;
   }
   if(a==='install'){installer?.prompt();$('#install').hidden=true}
   if(a==='copy')navigator.clipboard.writeText(logText()).then(()=>sent(WORDS.copied),()=>{$('#logmsg').textContent='Copy was blocked. Use Share or the backup file.'});
@@ -471,9 +474,9 @@ document.addEventListener('click',e=>{
   if(a==='step'||a==='stage'){const v=a==='step'?+n:n,t=todayPos(),k=key(dateOf(t.w,t.d)),s=sess(k),used=['ladder','ladderF','hs'].some(q=>doneSets(s.entries?.[q]).length);save('settings/main',{[a]:v});if(s[a]&&!used)save('sessions/'+k,{[a]:v});const y=scrollY;render();scrollTo(0,y)}
   if(a==='feel'){const s=sess(cur());save('sessions/'+cur(),{date:cur(),week:ui.w,day:ui.d,feel:s.feel===n?null:n});b.parentElement.querySelectorAll('button').forEach(q=>q.setAttribute('aria-pressed',q===b&&s.feel!==n))}
   if(a==='finish'){save('sessions/'+cur(),{date:cur(),week:ui.w,day:ui.d,step:sess(cur()).step||stepNow(),stage:sess(cur()).stage||stageNow(),finished:!sess(cur()).finished});stopRest();const y=scrollY;render();scrollTo(0,y)}
-  if(a==='stop')stopRest();
+  if(a==='stop')toNext();
   if(a[0]==='t'&&T)timerTap(a,n);
-  if(a==='more'&&rest.on){const n=Math.max(rest.end,Date.now())+15000;rest.end=n;rest.len=Math.max(rest.len,(n-Date.now())/1000);rest.over=false;$('#restname').textContent='Rest';bookRest();drawRest()}
+  if(a==='more'&&rest.on&&!rest.plain){const n=Math.max(rest.end,Date.now())+15000;rest.end=n;rest.len=Math.max(rest.len,(n-Date.now())/1000);rest.over=false;$('#restname').textContent='Rest';$('#restgo').textContent='Skip rest';bookRest();drawRest()}
   if(a==='small')sizeRest(false);
   if(a==='big')sizeRest(!$('#rest').classList.contains('mid'));
 });
@@ -484,7 +487,35 @@ function wakeAudio(){try{audio=audio||new(window.AudioContext||window.webkitAudi
 function beep(t,f=880,len=.15){const o=audio.createOscillator(),g=audio.createGain(),a=audio.currentTime+t;o.type='square';o.frequency.value=f;g.gain.setValueAtTime(0,a);g.gain.linearRampToValueAtTime(.45,a+.008);g.gain.setValueAtTime(.45,a+len-.01);g.gain.linearRampToValueAtTime(0,a+len);o.connect(g).connect(audio.destination);o.start(a);o.stop(a+len);return o}
 const quiet=l=>{l?.forEach(o=>{try{o.stop()}catch{}})};
 // Rest opens as a big card in the middle. "Make small" turns it into a bar above the menu, tapping the time makes it big again.
-function startRest(s){if(s<=0)return;stopRest();rest={end:Date.now()+s*1000,len:s,id:setInterval(drawRest,200),beeps:[],on:true};$('#restname').textContent='Rest';sizeRest(true);$('#rest').hidden=false;const mine=rest;wakeAudio().then(()=>{if(rest===mine)bookRest()});lockRest(mine);drawRest()}
+// What comes after a set. Exercises with no rest (or marked pair) alternate with the one after them, set by set.
+function chain(P,j){
+  const open=x=>x.unit!=='tick'&&(x.pair||WORDS.pairs&&!x.rest);let a=j,b=j;
+  while(a>0&&open(P[a-1])&&P[j].unit!=='tick')a--;while(b<P.length-1&&open(P[b])&&P[b+1].unit!=='tick')b++;return P.slice(a,b+1);
+}
+const todo=x=>rows(x,cur()).slice(0,x.sets).findIndex(r=>!r.done);
+function after(x){
+  const P=planAt(ui.w,ui.d),j=P.findIndex(q=>q.id===x.id),C=chain(P,j),c=C.findIndex(q=>q.id===x.id);
+  const pick=C.map((q,n)=>({x:q,i:todo(q),n})).filter(q=>q.i>=0).sort((p,q)=>p.i-q.i||p.n-q.n)[0];
+  if(pick){const last=C[C.length-1].rest;return{...pick,rest:pick.x.id===x.id||pick.n<c?x.rest||(C.length>1?last:0):x.rest}}
+  const nx=P.slice(P.indexOf(C[C.length-1])+1).find(q=>todo(q)>=0);if(!nx)return null;
+  return{x:nx,i:todo(nx),fresh:true,rest:x.unit==='tick'?0:!x.rest?(WORDS.between||45):x.rest>=30?Math.max(WORDS.between||0,x.rest):x.rest};
+}
+function nextText(n){
+  const x=n.x,r=rows(x,cur())[n.i],what=x.unit==='tick'?'':x.test&&!x.hi?'Test':r.hint==null?'':r.hint+' '+unitName[x.unit]+(r.kg!=null?' at '+r.kg+' kg':'');
+  return[x.sets>1?'Set '+(n.i+1)+' of '+x.sets:'',what].filter(Boolean).join(', ');
+}
+// Opens after every set: a countdown when there is a rest, and always what to do next.
+function advance(x,spent=0){
+  const n=after(x),s=n?Math.round(n.rest-spent):0;stopRest();
+  rest={end:Date.now()+Math.max(0,s)*1000,len:s,beeps:[],on:true,next:n,plain:s<=0};
+  const el=$('#rest');el.classList.toggle('plain',s<=0);el.classList.remove('go');
+  $('#restname').textContent=s>0?(n.fresh?'Rest, then a new exercise':'Rest'):!n?'Last exercise done':n.fresh?'Next exercise':n.x.id===x.id?'Next set':'No rest, go straight to';
+  $('#nextname').textContent=n?n.x.name:'Tap Finish session when you are ready';$('#nextset').textContent=n?nextText(n):'';$('#nextlab').hidden=s<=0;
+  $('#restgo').textContent=s>0?'Skip rest':'OK';sizeRest(true);el.hidden=false;markNext(n);
+  const mine=rest;if(s>0){rest.id=setInterval(drawRest,200);wakeAudio().then(()=>{if(rest===mine&&mine.on)bookRest()});lockRest(mine);drawRest()}
+}
+function markNext(n){document.querySelectorAll('.ex.now').forEach(e=>e.classList.remove('now'));if(n)document.querySelector(`.ex[data-id="${n.x.id}"]`)?.classList.add('now')}
+function toNext(){const n=rest.next;stopRest();if(ui.view!=='day'||typing())return;const e=n?document.querySelector(`.ex[data-id="${n.x.id}"]`):document.querySelector('.fin');const r=e?.getBoundingClientRect();if(r&&(n&&!n.fresh&&r.top>60&&r.bottom<innerHeight-90))return;e?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
 function stopRest(){clearInterval(rest.id);quiet(rest.beeps);try{rest.lock?.release()}catch{}rest.on=false;$('#rest').hidden=true}
 function sizeRest(big){$('#rest').classList.toggle('mid',big);$('#left').setAttribute('aria-label',big?'Time left':'Time left. Tap to make it big')}
 function lockRest(r){try{navigator.wakeLock?.request('screen').then(l=>{r.on&&rest===r?r.lock=l:l.release()}).catch(()=>{})}catch{}}
@@ -492,8 +523,8 @@ function bookRest(){if(!audio)return;quiet(rest.beeps);const e=(rest.end-Date.no
 function drawRest(){
   const ms=rest.end-Date.now(),s=Math.ceil(ms/1000);$('#restbar i').style.width=Math.max(0,Math.min(100,ms/rest.len/10))+'%';$('#rest').classList.toggle('go',s<=0);
   if(s>0){$('#left').textContent=clock(s);return}
-  $('#left').textContent='Go';$('#restname').textContent='Rest over';if(!rest.over){rest.over=true;try{navigator.vibrate?.([300,150,300])}catch{}}
-  if(ms<-1500)stopRest();
+  $('#left').textContent='Go';$('#restname').textContent='Rest over';$('#restgo').textContent='OK';if(!rest.over){rest.over=true;try{navigator.vibrate?.([300,150,300])}catch{}}
+  if(ms<-1500)toNext();
 }
 // ---------- work timer: holds count up, blocks count down. Beeps are booked ahead on the audio clock ----------
 let T=null;
@@ -525,7 +556,7 @@ function drawTimer(){
   if(T.hold){paint('work',T.x.name,String(Math.floor(e)),e>=T.goal?'Goal reached. Tap when you are down.':'Goal '+(!T.x.goal&&T.x.hi&&T.x.hi!==T.x.lo?T.x.lo+' to '+T.x.hi:T.goal)+' sec','<button class="go" data-a="tstop">Stop</button>');return}
   let t=0,q=0;while(q<T.ph.length&&e>=t+T.ph[q].s){t+=T.ph[q].s;q++}
   while(T.ticked<q){const h=T.ph[T.ticked++];if(!h.easy&&T.x.unit==='tick'){writeSet(T.x,h.j,{done:true});redraw(T.x.id)}}
-  if(q>=T.ph.length){const x=T.x;try{navigator.vibrate?.([300,100,300])}catch{}clearInterval(T.id);const late=T;T.id=0;setTimeout(()=>{if(T===late)closeTimer();if(x.unit==='km')document.getElementById(x.id+'-v-0')?.focus()},1600);paint('res',x.name,'Done',x.unit==='km'?'Now enter your distance.':'','');return}
+  if(q>=T.ph.length){const x=T.x;try{navigator.vibrate?.([300,100,300])}catch{}clearInterval(T.id);const late=T;T.id=0;setTimeout(()=>{if(T===late)closeTimer();if(x.unit==='km')document.getElementById(x.id+'-v-0')?.focus();else advance(x)},1600);paint('res',x.name,'Done',x.unit==='km'?'Now enter your distance.':'','');return}
   const h=T.ph[q],nx=T.ph[q+1];paint(h.easy?'ease':'work',h.n,clock(Math.ceil(t+h.s-e)),nx?'Next: '+nx.n.toLowerCase():'',`<button class="go" data-a="tpause">${T.t0?'Pause':'Resume'}</button><button data-a="tclose">End</button>`);
 }
 function timerTap(a,n){
@@ -534,10 +565,10 @@ function timerTap(a,n){
   if(a==='tpause'){if(T.t0){T.base=elapsed();T.t0=0;hush()}else{T.t0=Date.now();wakeAudio().then(book)}}
   if(a==='tstop'){T.res=Math.max(0,Math.floor(elapsed()-T.pre));T.at=Date.now();hush();clearInterval(T.id)}
   if(a==='tadj')T.res=Math.max(0,T.res+ +n);
-  if(a==='tsave'){const x=T.x;writeSet(x,T.i,{v:T.res,done:true});const left=x.rest-Math.round((Date.now()-T.at)/1000);closeTimer();redraw(x.id);startRest(left);return}
+  if(a==='tsave'){const x=T.x;writeSet(x,T.i,{v:T.res,done:true});const spent=Math.round((Date.now()-T.at)/1000);closeTimer();redraw(x.id);advance(x,spent);return}
   drawTimer();
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&rest.on){drawRest();const r=rest;wakeAudio().then(()=>{if(r.on&&rest===r)bookRest()});lockRest(r)}if(!document.hidden&&T?.t0&&T.res==null){drawTimer();wakeAudio().then(book);try{navigator.wakeLock?.request('screen').then(l=>{T?T.lock=l:l.release()}).catch(()=>{})}catch{}}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&rest.on&&!rest.plain){drawRest();const r=rest;wakeAudio().then(()=>{if(r.on&&rest===r)bookRest()});lockRest(r)}if(!document.hidden&&T?.t0&&T.res==null){drawTimer();wakeAudio().then(book);try{navigator.wakeLock?.request('screen').then(l=>{T?T.lock=l:l.release()}).catch(()=>{})}catch{}}});
 const ro=new ResizeObserver(()=>{if(ui.view==='progress')chart()});ro.observe($('#app'));
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({view:ui.view,w:ui.w,d:ui.d,metric:ui.metric,open:ui.open}));
 function start(d){if(d&&d.view)ui={...ui,...d};render();status();connect().then(fromLink)}

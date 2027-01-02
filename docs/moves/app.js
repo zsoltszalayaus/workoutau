@@ -498,7 +498,7 @@ function after(x){
   const pick=C.map((q,n)=>({x:q,i:todo(q),n})).filter(q=>q.i>=0).sort((p,q)=>p.i-q.i||p.n-q.n)[0];
   if(pick){const last=C[C.length-1].rest;return{...pick,rest:pick.x.id===x.id||pick.n<c?x.rest||(C.length>1?last:0):x.rest}}
   const nx=P.slice(P.indexOf(C[C.length-1])+1).find(q=>todo(q)>=0);if(!nx)return null;
-  return{x:nx,i:todo(nx),fresh:true,rest:x.unit==='tick'?0:!x.rest?(WORDS.between||45):x.rest>=30?Math.max(WORDS.between||0,x.rest):x.rest};
+  return{x:nx,i:todo(nx),fresh:true,rest:x.unit==='tick'?0:!x.rest?(WORDS.between||45):x.rest>=30&&WORDS.between?Math.max(x.rest>=90?WORDS.betweenHard:WORDS.between,x.rest):x.rest};
 }
 function nextText(n){
   const x=n.x,r=rows(x,cur())[n.i],what=x.unit==='tick'?'':x.test&&!x.hi?'Test':r.hint==null?'':r.hint+' '+unitName[x.unit]+(r.kg!=null?' at '+r.kg+' kg':'');

@@ -81,8 +81,8 @@ function mainPlan(w, d, step, stage, swaps) {
   if (d===4) { const s2=Math.max(1,step-1), F=step===1?{n:'Pike push-up, hands raised on a step',g:'pike0'}:LADDER[s2]; return [warm,
       E('hold','Wall handstand, chest facing the wall','hold',n(4),10,20,'sec',null,45,'Same version as Monday.'),
       E('ladderF',F.n,F.g,n(3),s2===4?2:8,s2===4?3:12,'reps',null,90,step>1?'One step easier than Monday.':'Hands on a sturdy step, 30 to 40 cm high. Easier than Monday, so you get more good reps.'),
-      Object.assign(E('pull','Pull-up','pull',n(4),8,8,'reps',null,45,'Well short of failure. Alternate with dips, one set of each.'),{pair:true}),
-      E('dip','Dip','dip',n(3),8,12,'reps',null,45,'One set after each pull-up set.'),
+      Object.assign(E('pull','Pull-up','pull',n(4),8,8,'reps',null,90,'Well short of failure. Alternate with dips, one set of each.'),{pair:true}),
+      E('dip','Dip','dip',n(3),8,12,'reps',null,90,'One set after each pull-up set.'),
       lat('latF',n(3),15,6), fly('flyF',n(3),15,6),
       E('hollow','Hollow body hold','hollow',n(2),20,40,'sec',null,0,first||chk?'First set is a test: hold until your lower back lifts. Then straight into the side plank.':'Go straight into the side plank.',first||chk),
       E('side','Side plank','side',n(2),20,40,'sec',null,30,'Seconds each side.')]; }

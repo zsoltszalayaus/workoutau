@@ -1,7 +1,7 @@
 // What is special to this plan on the Workout, Progress and Plan tabs.
-const dayTitle=(w,d)=>w===1&&d===0?'Push strength':TITLES[d], dayMins=(w,d)=>w===1&&d===0?40:MINS[d];
+const dayTitle=(w,d)=>w===1&&d===0?'Push strength':TITLES[d], dayMins=(w,d)=>w===1&&d===0?40:d===4&&w>2?50:MINS[d];
 const HERO={fig:[{...HS,hip:[80,43],ft:[90,1],toe:[94,-6],ft2:[52,34],kb2:-1},{air:1}],m:'hold',goal:45,title:h=>`Best wall hold: ${h} sec`,aim:'Week 12 target: 45 to 60 sec',won:'Week 12 target reached'};
-const WORDS={pairs:true,between:60,howto:'The grey numbers are your goals, worked out from your last results. Type what you really did, then tick, or the next goals will be wrong.',rest:['Recover, you grow today','Sleep, walk if you like, and eat enough protein.'],light:'Weeks 1 and 2 use one set less, so your wrists and tendons can catch up.',check:'Check-in week. Tests replace the main sets.',
+const WORDS={pairs:true,between:90,betweenHard:120,howto:'The grey numbers are your goals, worked out from your last results. Type what you really did, then tick, or the next goals will be wrong.',rest:['Recover, you grow today','Sleep, walk if you like, and eat enough protein.'],light:'Weeks 1 and 2 use one set less, so your wrists and tendons can catch up.',check:'Check-in week. Tests replace the main sets.',
   send:'Open Plan and tap Copy my log, then paste it into your Claude project.',log:'Copy your log and paste it into your Claude project before each check-in, and now and then as a backup.',copied:'Copied. Paste it into your Claude project.',
   week:'Out of 6 each week. Five or more in most weeks is what makes the plan work.',hard:'Hard',easy:'Easy',videos:true,logName:'Workout log'};
 const METRICS={
